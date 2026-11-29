@@ -15,6 +15,9 @@ from .coordinator import HailCoordinator
 from .device import attribution, device_info, entry_source, entry_suffix
 from .localization import t
 
+# Read-only entities fed by one coordinator: nothing to limit.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -34,7 +37,7 @@ class HailAlarmBinarySensor(CoordinatorEntity[HailCoordinator], BinarySensorEnti
     probability of hail within the radius reaches the configured threshold.
     """
 
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.SAFETY
     _attr_translation_key = "hail_alarm"
 

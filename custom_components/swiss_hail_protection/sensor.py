@@ -19,6 +19,9 @@ from .coordinator import HailCoordinator
 from .device import attribution, device_info, entry_source, entry_suffix
 from .localization import t
 
+# Read-only entities fed by one coordinator: nothing to limit.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -37,7 +40,7 @@ async def async_setup_entry(
 class _HailSensor(CoordinatorEntity[HailCoordinator], SensorEntity):
     """Common wiring: name, unique id, device, attribution, suggested entity id."""
 
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
     name_key: str
     id_part: str
 

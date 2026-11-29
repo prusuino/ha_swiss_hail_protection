@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Quality scale Silver.** The test suite now covers the whole integration (VKF client, download and evaluation of the radar products, the search for renamed product files, complete entries from setup to unload, diagnostics, conditions): 99 % of statements and branches, and the test workflow fails below 95 %. The entities declare `has_entity_name` and `PARALLEL_UPDATES`; the manifest declares the **silver** tier. Entity ids and names stay as they are on Home Assistant 2026.10 and newer.
+
 ## 1.6.2 — 2026-11-23
 
 - **Fixed: a hail alarm that began during an outage did not fire the trigger.** While a source cannot be reached the alarm entity is unavailable, and Home Assistant ignores every change out of "unavailable". An alarm that began in that time switched the entity from unavailable to on, and *Hail alarm started* stayed silent; *Hail alarm cleared* and *VKF test alarm started* had the same gap. The triggers now compare with the state before the outage: a new alarm fires, one that was already on does not fire a second time, and *cleared* fires only when there was an alarm before. An automation that uses a plain state trigger on the alarm entity is not affected either way.
