@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 — 2026-11-29
 
-- **Quality scale Silver.** The test suite now covers the whole integration (VKF client, download and evaluation of the radar products, the search for renamed product files, complete entries from setup to unload, diagnostics, conditions, and two product files as MeteoSwiss published them): 99 % of statements and branches, and the test workflow fails below 95 %. The entities declare `has_entity_name` and `PARALLEL_UPDATES`; the manifest declares the **silver** tier. Entity ids and names stay as they are on Home Assistant 2026.10 and newer.
+- **Quality scale Silver.** The test suite now covers the whole integration (VKF client, download and evaluation of the radar products, the search for renamed product files, complete entries from setup to unload, diagnostics, conditions, and two product files as MeteoSwiss published them): 99 % of statements and branches, and the test workflow fails below 95 %. The entities declare `has_entity_name` and `PARALLEL_UPDATES`; the manifest declares the **silver** tier. Entity ids stay as they are. Entity names stay as they are on Home Assistant 2026.10 and newer; on an older version the device name is now put in front of the entity name.
 
 ## 1.6.2 — 2026-11-23
 
