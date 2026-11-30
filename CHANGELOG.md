@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The dashboard updates itself.** The dashboard strategy file is now served so that the browser asks Home Assistant on every page load whether it has changed, and gets a short "not modified" until an update of the integration brings a new one. A new version so arrives on its own. The resource URL needs no `?v=…`; existing resource entries keep working.
+
 ## 1.7.0 — 2026-11-29
 
 - **Quality scale Silver.** The test suite now covers the whole integration (VKF client, download and evaluation of the radar products, the search for renamed product files, complete entries from setup to unload, diagnostics, conditions, and two product files as MeteoSwiss published them): 99 % of statements and branches, and the test workflow fails below 95 %. The entities declare `has_entity_name` and `PARALLEL_UPDATES`; the manifest declares the **silver** tier. Entity ids stay as they are. Entity names stay as they are on Home Assistant 2026.10 and newer; on an older version the device name is now put in front of the entity name.

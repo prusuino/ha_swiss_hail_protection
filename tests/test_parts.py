@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 import sys
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -16,31 +16,48 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 from custom_components.swiss_hail_protection import condition, trigger
 from custom_components.swiss_hail_protection.const import DOMAIN, SOURCE_METEOSWISS, SOURCE_VKF
 from custom_components.swiss_hail_protection.device import display_radius, entry_title
-from custom_components.swiss_hail_protection.frontend import FRONTEND_URL_BASE, async_serve_frontend
+from custom_components.swiss_hail_protection.frontend import (
+    FRONTEND_URL_BASE,
+    STRATEGY_URL,
+    async_serve_frontend,
+)
 from custom_components.swiss_hail_protection.localization import t
 
 # ----- dashboard file -----------------------------------------------------------
 
 
 async def test_dashboard_file_is_served_once() -> None:
-    register = AsyncMock()
-    hass = SimpleNamespace(data={}, http=SimpleNamespace(async_register_static_paths=register))
-    await async_serve_frontend(hass)
-    await async_serve_frontend(hass)  # a second entry
-    register.assert_awaited_once()
-    path = register.await_args.args[0][0]
-    assert path.url_path == FRONTEND_URL_BASE
-    assert path.cache_headers is False
+    hass = SimpleNamespace(data={})
+    with patch("custom_components.swiss_hail_protection.frontend.async_serve_files") as serve:
+        await async_serve_frontend(hass)
+        await async_serve_frontend(hass)  # a second entry
+    serve.assert_awaited_once()
+    assert serve.await_args.args[0] is hass
+    assert serve.await_args.args[1] == FRONTEND_URL_BASE
+    assert serve.await_args.args[2].name == "frontend"
 
 
 async def test_failed_registration_is_tried_again() -> None:
-    register = AsyncMock(side_effect=RuntimeError("no http"))
-    hass = SimpleNamespace(data={}, http=SimpleNamespace(async_register_static_paths=register))
-    with pytest.raises(RuntimeError):
+    hass = SimpleNamespace(data={})
+    with patch(
+        "custom_components.swiss_hail_protection.frontend.async_serve_files",
+        side_effect=RuntimeError("no http"),
+    ) as serve:
+        with pytest.raises(RuntimeError):
+            await async_serve_frontend(hass)
+        serve.side_effect = None
         await async_serve_frontend(hass)
-    register.side_effect = None
+    assert serve.await_count == 2
+
+
+async def test_dashboard_file_is_checked_on_every_load(hass: HomeAssistant, hass_client_no_auth) -> None:
+    assert await async_setup_component(hass, "http", {})
     await async_serve_frontend(hass)
-    assert register.await_count == 2
+    client = await hass_client_no_auth()
+    response = await client.get(STRATEGY_URL)
+    assert response.status == 200
+    assert response.headers["Cache-Control"] == "no-cache"
+    assert "swiss-hail-protection" in await response.text()
 
 
 # ----- names and texts ----------------------------------------------------------
