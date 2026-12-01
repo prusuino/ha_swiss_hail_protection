@@ -81,14 +81,29 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "hail_alarm": {
+        "name": "Allarme grandine"
+      }
+    },
     "sensor": {
       "hail_status": {
+        "name": "Allarme grandine – stato",
         "state": {
           "no_hail": "Nessun allarme grandine",
           "hail": "Allarme grandine",
           "test_alarm": "Allarme di prova",
           "off_season": "Fuori stagione (da ottobre a marzo)"
         }
+      },
+      "hail_probability": {
+        "name": "Probabilità di grandine"
+      },
+      "hail_size": {
+        "name": "Dimensione dei chicchi"
+      },
+      "radar_time": {
+        "name": "Ora del radar"
       }
     }
   },
@@ -164,6 +179,26 @@
     "no_products": {
       "title": "Swiss Hail Protection: nessun prodotto grandine da circa un'ora",
       "description": "MeteoSvizzera ({host}) non ha pubblicato alcun prodotto radar grandine da circa un'ora. Fuori dalla stagione della grandine è normale e le entità restano semplicemente non disponibili; in estate indica una lacuna di pubblicazione presso MeteoSvizzera. Non devi fare nulla; questo avviso scompare con il prossimo prodotto."
+    }
+  },
+  "exceptions": {
+    "device_not_recognised": {
+      "message": "Il servizio di allarme grandine dell'AICAA non riconosce il numero di serie configurato."
+    },
+    "vkf_quota_exhausted": {
+      "message": "Il servizio di allarme grandine dell'AICAA ha rifiutato la richiesta: la quota giornaliera di questo dispositivo è esaurita."
+    },
+    "vkf_unreachable": {
+      "message": "Il servizio di allarme grandine dell'AICAA non è raggiungibile: {error}"
+    },
+    "radar_no_products": {
+      "message": "MeteoSvizzera non ha pubblicato alcun prodotto radar grandine negli ultimi {minutes} minuti."
+    },
+    "radar_unavailable": {
+      "message": "Non è stato possibile leggere i dati del radar grandine di MeteoSvizzera: {error}"
+    },
+    "first_refresh_failed": {
+      "message": "Il primo aggiornamento non è riuscito: {error}"
     }
   }
 }

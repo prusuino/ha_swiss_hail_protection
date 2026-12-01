@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Quality scale: Gold.** The entity names now come from Home Assistant's translation files (German, English, French and Italian) instead of the integration's own list, and the messages for a failed update or a failed start (VKF service unreachable, daily quota exhausted, device serial no longer recognised, no current radar product, radar data unreadable) are translated into the same four languages. The icons were already in `icons.json`. The manifest declares the **gold** tier.
+- **What you notice: nothing.** Friendly names read as before, with the device name in front (*Hail Radar MeteoSwiss (Radius 10 km) Hail Probability*); entity ids, values, attributes and history are unchanged, and a name you set yourself is kept. No entity is disabled by default, for new installations as for existing ones.
+
 ## 1.7.1 — 2026-11-30
 
 - **The dashboard updates itself.** The dashboard strategy file is now served so that the browser asks Home Assistant on every page load whether it has changed, and gets a short "not modified" until an update of the integration brings a new one. A new version so arrives on its own. The resource URL needs no `?v=…`; existing resource entries keep working.

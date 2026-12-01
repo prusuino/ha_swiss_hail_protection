@@ -13,7 +13,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import CONF_POH_THRESHOLD, CONF_RADIUS_KM, DOMAIN, SOURCE_METEOSWISS
 from .coordinator import HailCoordinator
 from .device import attribution, device_info, entry_source, entry_suffix
-from .localization import t
 
 # Read-only entities fed by one coordinator: nothing to limit.
 PARALLEL_UPDATES = 0
@@ -46,7 +45,6 @@ class HailAlarmBinarySensor(CoordinatorEntity[HailCoordinator], BinarySensorEnti
     ) -> None:
         super().__init__(coordinator)
         self._entry = entry
-        self._attr_name = t("alarm_sensor_name", hass)
         self._attr_unique_id = f"{entry.entry_id}_alarm"
         self._attr_device_info = device_info(hass, entry)
         self._attr_attribution = attribution(entry)

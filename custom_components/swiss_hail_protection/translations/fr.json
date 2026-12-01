@@ -81,14 +81,29 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "hail_alarm": {
+        "name": "Alarme grêle"
+      }
+    },
     "sensor": {
       "hail_status": {
+        "name": "Alerte grêle – état",
         "state": {
           "no_hail": "Pas d'alerte grêle",
           "hail": "Alerte grêle",
           "test_alarm": "Alarme de test",
           "off_season": "Hors saison (octobre à mars)"
         }
+      },
+      "hail_probability": {
+        "name": "Probabilité de grêle"
+      },
+      "hail_size": {
+        "name": "Taille des grêlons"
+      },
+      "radar_time": {
+        "name": "Heure du radar"
       }
     }
   },
@@ -164,6 +179,26 @@
     "no_products": {
       "title": "Swiss Hail Protection : aucun produit grêle depuis environ une heure",
       "description": "MétéoSuisse ({host}) n'a publié aucun produit radar grêle depuis environ une heure. Hors saison de grêle c'est normal et les entités restent simplement indisponibles ; en été cela signale une lacune de publication chez MétéoSuisse. Rien à faire de ton côté ; cet avis disparaît avec le prochain produit."
+    }
+  },
+  "exceptions": {
+    "device_not_recognised": {
+      "message": "Le service d'alerte grêle de l'AEAI ne reconnaît pas le numéro de série configuré."
+    },
+    "vkf_quota_exhausted": {
+      "message": "Le service d'alerte grêle de l'AEAI a refusé la requête : le quota journalier de cet appareil est épuisé."
+    },
+    "vkf_unreachable": {
+      "message": "Le service d'alerte grêle de l'AEAI n'a pas pu être joint : {error}"
+    },
+    "radar_no_products": {
+      "message": "MétéoSuisse n'a publié aucun produit radar grêle au cours des {minutes} dernières minutes."
+    },
+    "radar_unavailable": {
+      "message": "Les données du radar grêle de MétéoSuisse n'ont pas pu être lues : {error}"
+    },
+    "first_refresh_failed": {
+      "message": "La première actualisation a échoué : {error}"
     }
   }
 }

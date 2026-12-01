@@ -17,7 +17,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, SOURCE_METEOSWISS, STATUS_OPTIONS
 from .coordinator import HailCoordinator
 from .device import attribution, device_info, entry_source, entry_suffix
-from .localization import t
 
 # Read-only entities fed by one coordinator: nothing to limit.
 PARALLEL_UPDATES = 0
@@ -38,10 +37,12 @@ async def async_setup_entry(
 
 
 class _HailSensor(CoordinatorEntity[HailCoordinator], SensorEntity):
-    """Common wiring: name, unique id, device, attribution, suggested entity id."""
+    """Common wiring: unique id, device, attribution, suggested entity id.
+
+    The name comes from the translation key of each sensor
+    (entity.sensor.<key>.name in the string files)."""
 
     _attr_has_entity_name = True
-    name_key: str
     id_part: str
 
     def __init__(
@@ -49,7 +50,6 @@ class _HailSensor(CoordinatorEntity[HailCoordinator], SensorEntity):
     ) -> None:
         super().__init__(coordinator)
         self._entry = entry
-        self._attr_name = t(self.name_key, hass)
         self._attr_unique_id = f"{entry.entry_id}_{self.id_part}"
         self._attr_device_info = device_info(hass, entry)
         self._attr_attribution = attribution(entry)
@@ -66,7 +66,6 @@ class HailStatusSensor(_HailSensor):
     for the rare case where a test alarm should be told apart from real hail.
     """
 
-    name_key = "status_sensor_name"
     id_part = "status"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATUS_OPTIONS
@@ -90,7 +89,6 @@ class HailStatusSensor(_HailSensor):
 class HailProbabilitySensor(_HailSensor):
     """Highest probability of hail (POH) within the radius, in percent."""
 
-    name_key = "probability_sensor_name"
     id_part = "probability"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -117,7 +115,6 @@ class HailProbabilitySensor(_HailSensor):
 class HailSizeSensor(_HailSensor):
     """Largest expected severe hail size (MESHS) within the radius, in millimetres."""
 
-    name_key = "size_sensor_name"
     id_part = "hail_size"
     _attr_native_unit_of_measurement = UnitOfLength.MILLIMETERS
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -132,7 +129,6 @@ class HailSizeSensor(_HailSensor):
 class RadarTimeSensor(_HailSensor):
     """Nominal time of the radar product the values are based on."""
 
-    name_key = "radar_time_sensor_name"
     id_part = "radar_time"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC

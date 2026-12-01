@@ -3,7 +3,10 @@ signal and for the radar, what happens while a source is silent, and what a
 failed setup leads to."""
 from __future__ import annotations
 
+import json
 import logging
+import re
+from pathlib import Path
 from unittest.mock import patch
 
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
@@ -224,3 +227,134 @@ async def test_entity_names_carry_the_device_name(hass: HomeAssistant, enable_cu
     assert state_of(hass, radar, "hail_size").name == "Hail Radar MeteoSwiss (Radius 10 km) Hail Size"
     assert state_of(hass, radar, "radar_time").name == "Hail Radar MeteoSwiss (Radius 10 km) Radar Time"
     assert state_of(hass, radar, "status").entity_id == f"sensor.swiss_hail_protection_status_{radar.entry_id[-4:].lower()}"
+
+
+# ----- names, ids and error messages from the translation files -----------------
+
+
+async def test_entity_ids_and_unique_ids_stay_as_they_were(hass: HomeAssistant, enable_custom_integrations) -> None:
+    signal = vkf_entry(hass)
+    radar = radar_entry(hass)
+    fetch, evaluate = _radar()
+    with patch(COORD + "async_poll_state", return_value=0), fetch, evaluate:
+        await setup(hass, signal)
+    registry = er.async_get(hass)
+    expected = {
+        signal: [("binary_sensor", "alarm", "hail_alarm"), ("sensor", "status", "hail_status")],
+        radar: [
+            ("binary_sensor", "alarm", "hail_alarm"),
+            ("sensor", "status", "hail_status"),
+            ("sensor", "probability", "hail_probability"),
+            ("sensor", "hail_size", "hail_size"),
+            ("sensor", "radar_time", "radar_time"),
+        ],
+    }
+    for entry, entities in expected.items():
+        found = {item.entity_id: item for item in er.async_entries_for_config_entry(registry, entry.entry_id)}
+        suffix = entry.entry_id[-4:].lower()
+        assert sorted(found) == sorted(f"{domain}.swiss_hail_protection_{part}_{suffix}" for domain, part, _key in entities)
+        for domain, part, key in entities:
+            item = found[f"{domain}.swiss_hail_protection_{part}_{suffix}"]
+            assert item.unique_id == f"{entry.entry_id}_{part}"
+            assert item.translation_key == key
+            assert item.has_entity_name is True
+            assert item.disabled_by is None  # nothing is disabled by default
+        device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+        assert device.identifiers == {(DOMAIN, entry.entry_id)}
+
+
+async def test_entity_names_come_from_the_translations(hass: HomeAssistant, enable_custom_integrations) -> None:
+    hass.config.language = "de"
+    signal = vkf_entry(hass)
+    radar = radar_entry(hass)
+    fetch, evaluate = _radar()
+    with patch(COORD + "async_poll_state", return_value=0), fetch, evaluate:
+        await setup(hass, signal)
+    assert state_of(hass, signal, "alarm", "binary_sensor").name == "Hagelschutz VKF Hagelalarm"
+    assert state_of(hass, signal, "status").name == "Hagelschutz VKF Hagelwarnung Status"
+    device = "Hagelradar MeteoSchweiz (Umkreis 10 km)"
+    assert state_of(hass, radar, "alarm", "binary_sensor").name == f"{device} Hagelalarm"
+    assert state_of(hass, radar, "status").name == f"{device} Hagelwarnung Status"
+    assert state_of(hass, radar, "probability").name == f"{device} Hagelwahrscheinlichkeit"
+    assert state_of(hass, radar, "hail_size").name == f"{device} Hagelkorngrösse"
+    assert state_of(hass, radar, "radar_time").name == f"{device} Radarzeitpunkt"
+    # the ids do not follow the language
+    assert state_of(hass, radar, "probability").entity_id == f"sensor.swiss_hail_protection_probability_{radar.entry_id[-4:].lower()}"
+
+
+def _translation(error) -> tuple:
+    return error.translation_domain, error.translation_key, error.translation_placeholders
+
+
+async def test_vkf_failures_carry_a_translated_message(hass: HomeAssistant, enable_custom_integrations) -> None:
+    entry = vkf_entry(hass)
+    with patch(COORD + "async_poll_state", return_value=0) as poll:
+        await setup(hass, entry)
+        poll.side_effect = HailApiTooManyPollsError("TooManyPollsException")
+        await refresh(hass, entry)
+        error = entry.runtime_data.last_exception
+        assert _translation(error) == (DOMAIN, "vkf_quota_exhausted", None)
+        assert str(error) == "VKF hail-warning service refused the poll: daily quota exhausted"  # the log line as before
+
+        poll.side_effect = HailApiCommunicationError("timeout")
+        await refresh(hass, entry)
+        error = entry.runtime_data.last_exception
+        assert _translation(error) == (DOMAIN, "vkf_unreachable", {"error": "timeout"})
+        assert str(error) == "VKF hail-warning service unreachable: timeout"
+
+        poll.side_effect = HailApiDeviceNotFoundError("DeviceNotFoundException")
+        await refresh(hass, entry)
+        error = entry.runtime_data.last_exception
+        assert _translation(error) == (DOMAIN, "device_not_recognised", None)
+
+
+async def test_radar_failures_carry_a_translated_message(hass: HomeAssistant, enable_custom_integrations) -> None:
+    entry = radar_entry(hass)
+    fetch, evaluate = _radar()
+    with fetch as fetched, evaluate:
+        await setup(hass, entry)
+        fetched.side_effect = MeteoSwissNoDataError("gap")
+        await refresh(hass, entry)
+        error = entry.runtime_data.last_exception
+        assert _translation(error) == (DOMAIN, "radar_no_products", {"minutes": "20"})
+        assert str(error) == "MeteoSwiss hail radar data unavailable: gap"
+
+        fetched.side_effect = MeteoSwissCommunicationError("HTTP 500")
+        await refresh(hass, entry)
+        error = entry.runtime_data.last_exception
+        assert _translation(error) == (DOMAIN, "radar_unavailable", {"error": "HTTP 500"})
+        assert str(error) == "MeteoSwiss hail radar data unavailable: HTTP 500"
+
+
+async def test_failed_radar_setup_says_why_in_the_users_language(hass: HomeAssistant, enable_custom_integrations) -> None:
+    entry = radar_entry(hass)
+    fetch, evaluate = _radar(side_effect=MeteoSwissCommunicationError("timeout"))
+    with fetch, evaluate:
+        await setup(hass, entry)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.reason == "MeteoSwiss hail radar data unavailable: timeout"
+    assert entry.error_reason_translation_key == "radar_unavailable"
+    assert entry.error_reason_translation_placeholders == {"error": "timeout"}
+
+
+async def test_unexpected_failure_at_radar_setup_is_retried(hass: HomeAssistant, enable_custom_integrations) -> None:
+    entry = radar_entry(hass)
+    fetch, evaluate = _radar(side_effect=RuntimeError("broken file"))
+    with fetch, evaluate:
+        await setup(hass, entry)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.reason == "broken file"
+    assert entry.error_reason_translation_key == "first_refresh_failed"
+    assert entry.error_reason_translation_placeholders == {"error": "broken file"}
+
+
+def test_every_error_message_exists_in_all_languages() -> None:
+    folder = Path(__file__).parent.parent / "custom_components" / DOMAIN
+    used: set[str] = set()
+    for name in ("__init__.py", "coordinator.py"):
+        used |= set(re.findall(r'translation_key="([a-z_]+)"', (folder / name).read_text(encoding="utf-8")))
+    assert len(used) == 6
+    for path in (folder / "strings.json", *sorted((folder / "translations").glob("*.json"))):
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        assert set(texts["exceptions"]) == used, path.name
+        assert all(text["message"] for text in texts["exceptions"].values()), path.name

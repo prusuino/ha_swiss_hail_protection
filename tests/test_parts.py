@@ -73,10 +73,10 @@ def test_radius_in_names() -> None:
 
 def test_texts_follow_the_language(hass: HomeAssistant) -> None:
     hass.config.language = "de-CH"
-    assert t("probability_sensor_name", hass) == "Hagelwahrscheinlichkeit"
+    assert t("vkf_device_name", hass) == "Hagelschutz VKF"
     assert "7.5" in entry_title(hass, SOURCE_METEOSWISS, {"radius_km": 7.5})
     hass.config.language = "es"  # not translated: English
-    assert t("probability_sensor_name", hass) == "Hail Probability"
+    assert t("vkf_device_name", hass) == "Hail Protection VKF"
     assert t("no_such_text", hass) == "no_such_text"
     assert entry_title(hass, SOURCE_VKF, {"device_id": "A1B2C3D4E5F6"}).isascii()
     assert "A1B2C3D4E5F6" not in entry_title(hass, SOURCE_VKF, {"device_id": "A1B2C3D4E5F6"})

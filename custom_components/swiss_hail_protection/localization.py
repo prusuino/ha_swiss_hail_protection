@@ -1,8 +1,8 @@
-"""Runtime string localization (entity names, device info).
+"""Runtime string localization (device name, manufacturer, model).
 
-Home Assistant's translation files only cover config-flow text and entity
-state values. The names this integration assigns in Python are looked up
-here, keyed by hass.config.language, with English as the fallback.
+Entity names, entity states and error messages come from Home Assistant's
+translation files. The device texts this integration assigns in Python are
+looked up here, keyed by hass.config.language, with English as the fallback.
 """
 from __future__ import annotations
 
@@ -46,36 +46,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Hail radar products POH / MESHS (Open Data)",
         "fr": "Produits radar grêle POH / MESHS (Open Data)",
         "it": "Prodotti radar grandine POH / MESHS (Open Data)",
-    },
-    "status_sensor_name": {
-        "de": "Hagelwarnung Status",
-        "en": "Hail Warning Status",
-        "fr": "Alerte grêle – état",
-        "it": "Allarme grandine – stato",
-    },
-    "alarm_sensor_name": {
-        "de": "Hagelalarm",
-        "en": "Hail Alarm",
-        "fr": "Alarme grêle",
-        "it": "Allarme grandine",
-    },
-    "probability_sensor_name": {
-        "de": "Hagelwahrscheinlichkeit",
-        "en": "Hail Probability",
-        "fr": "Probabilité de grêle",
-        "it": "Probabilità di grandine",
-    },
-    "size_sensor_name": {
-        "de": "Hagelkorngrösse",
-        "en": "Hail Size",
-        "fr": "Taille des grêlons",
-        "it": "Dimensione dei chicchi",
-    },
-    "radar_time_sensor_name": {
-        "de": "Radarzeitpunkt",
-        "en": "Radar Time",
-        "fr": "Heure du radar",
-        "it": "Ora del radar",
     },
 }
 

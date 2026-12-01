@@ -144,16 +144,25 @@ class VkfCoordinator(HailCoordinator):
             # The serial is the only credential: if the service no longer
             # knows it, the user has to enter a new one (reauth flow).
             raise ConfigEntryAuthFailed(
-                "The VKF service does not recognise the configured device serial"
+                "The VKF service does not recognise the configured device serial",
+                translation_domain=DOMAIN,
+                translation_key="device_not_recognised",
             ) from err
         except HailApiTooManyPollsError as err:
             self.issues.failure("unreachable", {"host": "meteo.netitservices.com"})
             raise UpdateFailed(
-                "VKF hail-warning service refused the poll: daily quota exhausted"
+                "VKF hail-warning service refused the poll: daily quota exhausted",
+                translation_domain=DOMAIN,
+                translation_key="vkf_quota_exhausted",
             ) from err
         except HailApiError as err:
             self.issues.failure("unreachable", {"host": "meteo.netitservices.com"})
-            raise UpdateFailed(f"VKF hail-warning service unreachable: {err}") from err
+            raise UpdateFailed(
+                f"VKF hail-warning service unreachable: {err}",
+                translation_domain=DOMAIN,
+                translation_key="vkf_unreachable",
+                translation_placeholders={"error": str(err)},
+            ) from err
         self.issues.clear("unreachable")
 
         if state_code not in STATE_CODE_TO_STATUS and not self._unknown_code_logged:
@@ -290,10 +299,20 @@ class MeteoSwissCoordinator(HailCoordinator):
             # Publication gaps happen; a notice only after about an hour of them.
             self.issues.clear("unreachable")
             self.issues.failure("no_products", {"host": "data.geo.admin.ch"}, after=12)
-            raise MeteoSwissNoCurrentData(f"MeteoSwiss hail radar data unavailable: {err}") from err
+            raise MeteoSwissNoCurrentData(
+                f"MeteoSwiss hail radar data unavailable: {err}",
+                translation_domain=DOMAIN,
+                translation_key="radar_no_products",
+                translation_placeholders={"minutes": str(5 * METEOSWISS_MAX_SLOTS_BACK)},
+            ) from err
         except meteoswiss.MeteoSwissError as err:
             self.issues.failure("unreachable", {"host": "data.geo.admin.ch"})
-            raise UpdateFailed(f"MeteoSwiss hail radar data unavailable: {err}") from err
+            raise UpdateFailed(
+                f"MeteoSwiss hail radar data unavailable: {err}",
+                translation_domain=DOMAIN,
+                translation_key="radar_unavailable",
+                translation_placeholders={"error": str(err)},
+            ) from err
         self.issues.clear("unreachable")
         self.issues.clear("no_products")
 

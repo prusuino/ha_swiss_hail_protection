@@ -81,14 +81,29 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "hail_alarm": {
+        "name": "Hagelalarm"
+      }
+    },
     "sensor": {
       "hail_status": {
+        "name": "Hagelwarnung Status",
         "state": {
           "no_hail": "Keine Hagelwarnung",
           "hail": "Hagelwarnung",
           "test_alarm": "Testalarm",
           "off_season": "Ausserhalb der Saison (Oktober bis März)"
         }
+      },
+      "hail_probability": {
+        "name": "Hagelwahrscheinlichkeit"
+      },
+      "hail_size": {
+        "name": "Hagelkorngrösse"
+      },
+      "radar_time": {
+        "name": "Radarzeitpunkt"
       }
     }
   },
@@ -164,6 +179,26 @@
     "no_products": {
       "title": "Swiss Hail Protection: seit etwa einer Stunde kein Hagelprodukt",
       "description": "MeteoSchweiz unter {host} hat seit etwa einer Stunde kein Hagelradar-Produkt veröffentlicht. Ausserhalb der Hagelsaison ist das normal und die Entitäten bleiben einfach nicht verfügbar; im Sommer bedeutet es eine Publikationslücke bei MeteoSchweiz. Du musst nichts tun; dieser Hinweis verschwindet mit dem nächsten Produkt."
+    }
+  },
+  "exceptions": {
+    "device_not_recognised": {
+      "message": "Der VKF-Hagelwarndienst kennt die eingetragene Geräte-Seriennummer nicht."
+    },
+    "vkf_quota_exhausted": {
+      "message": "Der VKF-Hagelwarndienst hat die Abfrage abgelehnt: Das Tageskontingent dieses Geräts ist aufgebraucht."
+    },
+    "vkf_unreachable": {
+      "message": "Der VKF-Hagelwarndienst war nicht erreichbar: {error}"
+    },
+    "radar_no_products": {
+      "message": "MeteoSchweiz hat in den letzten {minutes} Minuten kein Hagelradar-Produkt veröffentlicht."
+    },
+    "radar_unavailable": {
+      "message": "Die Hagelradar-Daten von MeteoSchweiz konnten nicht gelesen werden: {error}"
+    },
+    "first_refresh_failed": {
+      "message": "Die erste Aktualisierung ist fehlgeschlagen: {error}"
     }
   }
 }

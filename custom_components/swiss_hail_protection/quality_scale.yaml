@@ -9,7 +9,7 @@ rules:
   brands: done
   common-modules:
     status: done
-    comment: api.py (VKF), meteoswiss.py (radar products), coordinator.py, device.py and localization.py hold the shared pieces.
+    comment: api.py (VKF), meteoswiss.py (radar products), coordinator.py, device.py and localization.py (device texts) hold the shared pieces.
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency:
@@ -25,7 +25,7 @@ rules:
   entity-unique-id: done
   has-entity-name:
     status: done
-    comment: Entities use has_entity_name; the name is the device name followed by the entity name.
+    comment: Every entity has has_entity_name and a translation key; its name follows the device name.
   runtime-data:
     status: done
     comment: The entry's coordinator is entry.runtime_data.
@@ -74,12 +74,18 @@ rules:
     comment: One device per entry.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: todo
+  entity-disabled-by-default:
+    status: done
+    comment: Nothing is disabled. Alarm and status are the signal itself; probability, hail size and radar time of a radar entry are what the bundled dashboard shows, and the radar time is the one value that stays readable during a publication gap.
   entity-translations:
-    status: todo
-    comment: Entity names come from the integration's own localization helper, not from translation keys.
-  exception-translations: todo
-  icon-translations: done
+    status: done
+    comment: Names from entity.<platform>.<key>.name in German, English, French and Italian. The device name, manufacturer and model stay with localization.py.
+  exception-translations:
+    status: done
+    comment: Every UpdateFailed, the ConfigEntryAuthFailed and the ConfigEntryNotReady carry a translation key (exceptions in strings.json).
+  icon-translations:
+    status: done
+    comment: Entity icons in icons.json under entity.binary_sensor and entity.sensor, next to those of the triggers and conditions.
   reconfiguration-flow: done
   repair-issues: done
   stale-devices:

@@ -81,14 +81,29 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "hail_alarm": {
+        "name": "Hail Alarm"
+      }
+    },
     "sensor": {
       "hail_status": {
+        "name": "Hail Warning Status",
         "state": {
           "no_hail": "No hail warning",
           "hail": "Hail warning",
           "test_alarm": "Test alarm",
           "off_season": "Off season (October to March)"
         }
+      },
+      "hail_probability": {
+        "name": "Hail Probability"
+      },
+      "hail_size": {
+        "name": "Hail Size"
+      },
+      "radar_time": {
+        "name": "Radar Time"
       }
     }
   },
@@ -164,6 +179,26 @@
     "no_products": {
       "title": "Swiss Hail Protection: no hail product for about an hour",
       "description": "MeteoSwiss at {host} has published no hail radar product for about an hour. Outside the hail season this is normal and the entities simply stay unavailable; in summer it means a publication gap at MeteoSwiss. Nothing to do on your side; this notice disappears with the next product."
+    }
+  },
+  "exceptions": {
+    "device_not_recognised": {
+      "message": "The VKF hail-warning service does not recognise the configured device serial."
+    },
+    "vkf_quota_exhausted": {
+      "message": "The VKF hail-warning service refused the poll: the daily quota of this device is exhausted."
+    },
+    "vkf_unreachable": {
+      "message": "The VKF hail-warning service could not be reached: {error}"
+    },
+    "radar_no_products": {
+      "message": "MeteoSwiss has published no hail radar product for the last {minutes} minutes."
+    },
+    "radar_unavailable": {
+      "message": "The MeteoSwiss hail radar data could not be read: {error}"
+    },
+    "first_refresh_failed": {
+      "message": "The first refresh failed: {error}"
     }
   }
 }

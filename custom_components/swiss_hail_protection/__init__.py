@@ -20,6 +20,25 @@ PLATFORMS = ["binary_sensor", "sensor"]
 type HailConfigEntry = ConfigEntry[HailCoordinator]
 
 
+def _not_ready(err: BaseException | None) -> ConfigEntryNotReady:
+    """The failed first refresh as a retry: the plain text for the log, and the
+    translated message of the failure itself where it carries one."""
+    key = getattr(err, "translation_key", None)
+    if key and getattr(err, "translation_domain", None) == DOMAIN:
+        return ConfigEntryNotReady(
+            str(err),
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders=getattr(err, "translation_placeholders", None),
+        )
+    return ConfigEntryNotReady(
+        str(err),
+        translation_domain=DOMAIN,
+        translation_key="first_refresh_failed",
+        translation_placeholders={"error": str(err)},
+    )
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: HailConfigEntry) -> bool:
     # Before 1.1.2 the title of a VKF entry carried the device serial.
     serial = entry.data.get(CONF_DEVICE_ID)
@@ -36,7 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HailConfigEntry) -> bool
         await coordinator.async_refresh()
         if not coordinator.last_update_success:
             if not isinstance(coordinator.last_exception, MeteoSwissNoCurrentData):
-                raise ConfigEntryNotReady(str(coordinator.last_exception))
+                raise _not_ready(coordinator.last_exception)
             _LOGGER.warning(
                 "%s: MeteoSwiss has published no hail product for the recent slots; "
                 "the entities stay unavailable until one appears",
