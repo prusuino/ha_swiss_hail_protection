@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 — 2026-12-01
 
 - **Quality scale: Gold.** The entity names now come from Home Assistant's translation files (German, English, French and Italian) instead of the integration's own list, and the messages for a failed update or a failed start (VKF service unreachable, daily quota exhausted, device serial no longer recognised, no current radar product, radar data unreadable) are translated into the same four languages. The icons were already in `icons.json`. The manifest declares the **gold** tier.
 - **What you notice: nothing.** Friendly names read as before, with the device name in front (*Hail Radar MeteoSwiss (Radius 10 km) Hail Probability*); entity ids, values, attributes and history are unchanged, and a name you set yourself is kept. No entity is disabled by default, for new installations as for existing ones.
