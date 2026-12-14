@@ -1,7 +1,7 @@
 # Swiss Hail Protection (VKF / MeteoSwiss)
 
 [![marketplace_badge](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://hacs.xyz/docs/marketplace/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/prusuino/ha_swiss_hail_protection/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/release/prusuino/ha_swiss_hail_protection)](https://github.com/prusuino/ha_swiss_hail_protection/releases)
 [![Validate](https://github.com/prusuino/ha_swiss_hail_protection/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_swiss_hail_protection/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_swiss_hail_protection/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_swiss_hail_protection/actions/workflows/tests.yml)
@@ -18,7 +18,7 @@ A Home Assistant custom integration that brings a Swiss hail signal into Home As
 |---|---|---|
 | What it is | The signal of «Hagelschutz – einfach automatisch», the hail-protection system of the Swiss cantonal building insurers (VKF / AEAI / AICAA), computed by SRF Meteo for your registered building | The open-data hail radar products of MeteoSwiss: probability of hail (POH) and expected hail size (MESHS) on a 1 km grid, evaluated around a location you choose |
 | Lead time | About 20 minutes before the hail reaches the building (cell tracking and forecast) | None by itself — the radar shows where hail is now; lead time comes from the radius you configure |
-| Access | A device registered with the VKF (serial + interface id), see [Getting access](#getting-access-vkf-the-device-serial-and-interface-id) | Free, no registration; any location in Switzerland and its immediate surroundings |
+| Access | A device registered with the VKF (serial + interface id), see [Getting access](https://github.com/prusuino/ha_swiss_hail_protection#getting-access-vkf-the-device-serial-and-interface-id) | Free, no registration; any location in Switzerland and its immediate surroundings |
 | Season | All year | Products are only computed from 1 April to 30 September |
 | Refresh | Every 120 seconds (as the VKF specification requires) | Every 5 minutes (as the products are published) |
 | Privacy | Device serial and interface id are sent with every poll | Nothing about your location leaves your instance — one file covers all of Switzerland |
@@ -52,7 +52,7 @@ The VKF service is **not public**. It only answers for a device the VKF has regi
 2. **Say that you will use the REST interface.** The default delivery is a VKF signal box, a small device with a relay that an electrician wires to the blind controller. Home Assistant does not need it: state in the application that your building control system fetches the signal directly over the **METEO REST API** («Schnittstelle»), as described in the VKF interface sheet. The VKF then registers your installation as a building control system without a box.
 3. **What you receive:** a login for the operator portal [meteo.netitservices.com](https://meteo.netitservices.com) and the completed **interface sheet** with the two fields *MAC-Adresse (deviceID)* and *Schnittstelle (hwtypeId)*. Those are the values you enter in the integration's setup dialog — nothing else is needed.
 4. **If you already own a signal box,** its MAC address is the device serial; the interface id for the box is on the same sheet. The integration can poll alongside the box, so Home Assistant sees the same signal the relay switches.
-5. **Finish the VKF procedure.** After setup, run the function test from the portal (switch on *Testalarm*, see [Function test](#function-test-vkf)), activate the alarm chain and return the signed acceptance protocol to the VKF — that part is yours, not the integration's.
+5. **Finish the VKF procedure.** After setup, run the function test from the portal (switch on *Testalarm*, see [Function test](https://github.com/prusuino/ha_swiss_hail_protection#function-test-vkf)), activate the alarm chain and return the signed acceptance protocol to the VKF — that part is yours, not the integration's.
 
 Note that the VKF designed the system primarily for larger industrial, commercial and office buildings; owners of smaller buildings can apply too, and the VKF publishes a separate information sheet for them. The MeteoSwiss source needs none of this.
 
@@ -109,7 +109,7 @@ The MeteoSwiss source reads the radar files with [pyfive](https://github.com/jjh
 1. Go to **Settings → Devices & Services → Add Integration**.
 2. Search for **"Swiss Hail Protection"**.
 3. Choose the source:
-   - **VKF hail-warning signal:** enter the **device serial** (`deviceId`) and the **interface id** (`hwtypeId`) from your VKF interface sheet (see [Getting access](#getting-access-vkf-the-device-serial-and-interface-id)). The serial is letters and digits; the form upper-cases it for you. The field is masked like a password, because the serial is the service's only credential. The integration polls the service once with the values you entered: an unknown serial, an exhausted quota or an unreachable service shows up right here instead of as a failed setup afterwards.
+   - **VKF hail-warning signal:** enter the **device serial** (`deviceId`) and the **interface id** (`hwtypeId`) from your VKF interface sheet (see [Getting access](https://github.com/prusuino/ha_swiss_hail_protection#getting-access-vkf-the-device-serial-and-interface-id)). The serial is letters and digits; the form upper-cases it for you. The field is masked like a password, because the serial is the service's only credential. The integration polls the service once with the values you entered: an unknown serial, an exhausted quota or an unreachable service shows up right here instead of as a failed setup afterwards.
    - **MeteoSwiss hail radar:** latitude and longitude default to your Home Assistant home location; set the **radius** (default 10 km, up to 50 km) and the **alarm threshold** (probability of hail at which a cell counts as hail, default 80 %). The integration fetches the newest product once to make sure the service is reachable and your location lies inside the radar composite.
 4. Submit. Add the integration again for a second registered device, a second location, or to run both sources side by side — each entry is independent.
 
@@ -299,15 +299,15 @@ The integration declares **Gold** on the [Home Assistant integration quality sca
 - **VKF polling.** The service recalculates the hail forecast every five minutes and requires clients to poll every 120 seconds; the integration polls at exactly that interval, and it is not configurable. The service also caps the number of polls per device and day; the 120-second cadence stays within it with room for a few restarts, and if the cap is ever hit the entities go unavailable until the next accepted poll instead of the integration guessing.
 - **MeteoSwiss polling.** The products are published every five minutes, about one to two minutes after their nominal time. The integration checks every five minutes, fetches the newest product that exists (walking back up to four slots) and skips the download when it already has that product. Each product is one file of well under a megabyte for all of Switzerland. MeteoSwiss occasionally pauses publication for hours; the entry still loads during such a gap (also when Home Assistant starts), its values are unavailable, and the alarm resumes with the next product. MeteoSwiss also renames the product files now and then; the integration discovers the current names from the day's catalog entry and remembers them for the next start.
 - **MeteoSwiss season.** POH and MESHS are only computed from 1 April to 30 September; outside that window MeteoSwiss publishes empty files, the status sensor shows *off season*, and the alarm stays off. Should hail appear in the data outside the season anyway, the data wins and the alarm fires.
-- **What leaves your instance.** VKF: with every refresh, the device serial (in the URL path) and the interface id (as a query parameter) are sent to `https://meteo.netitservices.com/api/v1/devices/<deviceId>/poll` over HTTPS — nothing else. The serial is the service's only credential: it is stored with your config entry, never written to the log (a failed request is logged with its error type or HTTP status and the service's exception name, not with the URL), and shown only in the form you fill in yourself. MeteoSwiss: the integration downloads files from `https://data.geo.admin.ch/ch.meteoschweiz.ogd-radar-hail/` whose names contain only the product and the time; your coordinates, radius and threshold are used on your own machine and are never sent anywhere. See [SECURITY.md](SECURITY.md).
+- **What leaves your instance.** VKF: with every refresh, the device serial (in the URL path) and the interface id (as a query parameter) are sent to `https://meteo.netitservices.com/api/v1/devices/<deviceId>/poll` over HTTPS — nothing else. The serial is the service's only credential: it is stored with your config entry, never written to the log (a failed request is logged with its error type or HTTP status and the service's exception name, not with the URL), and shown only in the form you fill in yourself. MeteoSwiss: the integration downloads files from `https://data.geo.admin.ch/ch.meteoschweiz.ogd-radar-hail/` whose names contain only the product and the time; your coordinates, radius and threshold are used on your own machine and are never sent anywhere. See [SECURITY.md](https://github.com/prusuino/ha_swiss_hail_protection/blob/main/SECURITY.md).
 - **An undocumented VKF state code** (a value other than 0, 1 or 2) is treated as an active warning, following the VKF's advice to read the state as zero / non-zero; the status sensor shows *unknown* for it, and a warning is logged once.
 - The integration does not use the VKF error-report endpoint; it only reads.
-- This integration is unofficial and not affiliated with, endorsed by, or supported by the VKF, SRF Meteo, NetITServices or MeteoSwiss. See [NOTICE.md](NOTICE.md).
+- This integration is unofficial and not affiliated with, endorsed by, or supported by the VKF, SRF Meteo, NetITServices or MeteoSwiss. See [NOTICE.md](https://github.com/prusuino/ha_swiss_hail_protection/blob/main/NOTICE.md).
 - **Download diagnostics** (entry menu under **Settings → Devices & services**) gives the entry's configuration, what the integration last fetched and the current state of its entities, with coordinates, credentials and the entry's title and unique id redacted. Entity ids and names stay readable and can contain a place or stop name, so look through the file before attaching it to a public issue.
 
 ## Data sources
 
-The VKF hail-warning signal is provided by the VKF's «Hagelschutz – einfach automatisch» service for registered devices only, under the terms you accept at registration. The hail radar products are Open Government Data of MeteoSwiss and require the attribution *Source: MeteoSwiss*. See [NOTICE.md](NOTICE.md) for both. Every entity sets Home Assistant's `attribution` attribute accordingly.
+The VKF hail-warning signal is provided by the VKF's «Hagelschutz – einfach automatisch» service for registered devices only, under the terms you accept at registration. The hail radar products are Open Government Data of MeteoSwiss and require the attribution *Source: MeteoSwiss*. See [NOTICE.md](https://github.com/prusuino/ha_swiss_hail_protection/blob/main/NOTICE.md) for both. Every entity sets Home Assistant's `attribution` attribute accordingly.
 
 ## Disclaimer
 
@@ -315,7 +315,7 @@ This integration is provided **as-is, without any warranty**. The signal is retr
 
 ## License
 
-Source code: MIT — see [LICENSE](LICENSE). The hail-warning signal and the radar products: see [NOTICE.md](NOTICE.md).
+Source code: MIT — see [LICENSE](https://github.com/prusuino/ha_swiss_hail_protection/blob/main/LICENSE). The hail-warning signal and the radar products: see [NOTICE.md](https://github.com/prusuino/ha_swiss_hail_protection/blob/main/NOTICE.md).
 
 ## Related integrations
 
