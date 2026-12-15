@@ -27,14 +27,20 @@ Both sources expose the **same alarm binary sensor**, so an automation written f
 
 ## Highlights
 
-- **Two sources, one alarm**: the VKF hail-warning signal for a registered device or the MeteoSwiss hail radar around any location — both drive the same alarm binary sensor.
-- **VKF signal**: about 20 minutes of lead time, all year, polled every 120 seconds as the service requires; the status sensor tells a test alarm from a real one.
-- **MeteoSwiss radar**: no registration; probability of hail and expected hail size on a 1 km grid, April to September, with a radius and an alarm threshold you set.
-- **Blinds up, then back**: the blueprint raises the blinds on an alarm, remembers their positions and restores them after a hold time.
-- **Built for the automation editor**: triggers (hail alarm started, hail alarm cleared, VKF test alarm started) and conditions (hail alarm is / is not active) — no templates needed.
-- **A dashboard without building one**: the bundled strategy shows every entry by itself.
-- **Never a stale value**: all entities go unavailable while the service is unreachable or has published nothing for 20 minutes, and a repair notice tells you.
-- **Set up in a minute**: serial and interface id for the VKF signal, or a radius around your Home Assistant location for the radar; German, English, French and Italian; diagnostics download with serial and coordinates redacted.
+- **Two sources, one alarm**: the VKF hail-warning signal or the MeteoSwiss hail radar, both on the same binary sensor
+- **VKF signal**: about 20 minutes of lead time, all year, for a building registered with the VKF
+- **MeteoSwiss radar**: probability of hail and expected hail size around any location, without registration
+- **Blinds up, then back**: a blueprint raises the blinds, remembers their positions and restores them after a hold time
+- **Made for the automation editor**: triggers and conditions of its own, no templates needed
+- **Test alarm told apart**: the status sensor shows a VKF test alarm as such
+- **Never a stale value**: the entities go unavailable during an outage, and a repair notice tells you
+- **A dashboard without building one**: the bundled strategy shows every entry by itself
+
+![Dashboard section of a MeteoSwiss hail radar entry, with hail status, season, hail probability, hail size, radar time and the probability graph of the last six hours](docs/dashboard.png)
+
+[![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_hail_protection&category=integration)
+
+The integration controls nothing by itself: it exposes whether a hail warning is active, and your automations decide what the blinds do. Setup takes the serial and interface id for the VKF signal, or a radius around your Home Assistant location for the radar; names are in German, English, French and Italian.
 
 ## Background
 
@@ -78,119 +84,6 @@ The alarm binary sensor of a MeteoSwiss entry carries `radar_time`, `poh_max`, `
 `<id>` is a four-character tag of the config entry (the last four characters of its id, lower-cased), so a second entry gets distinct entity ids. These are the ids suggested when an entity is first created; any entity can be renamed in its settings.
 
 All entities become **unavailable** while their data service is unreachable, refuses the poll or has published no product for the last 20 minutes, and come back on the next successful refresh — they never show a stale value. The one exception is the diagnostic radar time sensor of a MeteoSwiss entry, which keeps the time of the newest product so you can see how long the gap is. The VKF portal, for its part, notifies the registered contacts when a device has not polled for an hour (the *Alarmkette*), so an outage on either side is noticed.
-
-## Language
-
-Entity names, the device name/manufacturer/model, the config flow and the sensor states adapt to your Home Assistant language — German, English, French and Italian are supported, with English as the fallback.
-
-## Installation
-
-### Home Assistant Marketplace (recommended)
-
-1. Open **Settings → Marketplace** (Home Assistant 2026.11 or newer; on older versions open **HACS**), search for **"Swiss Hail Protection"** and download it — or use the button, which opens the integration directly in your Marketplace:
-
-   [![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_hail_protection&category=integration)
-
-2. Restart Home Assistant.
-
-The integration is listed in the Marketplace default catalog (formerly the HACS default store), so no custom repository is needed. The Marketplace then offers new releases like for any other integration.
-
-If your Marketplace does not show it yet (a newly listed repository can take a few hours to appear), add it as a custom repository once: Marketplace → three-dot menu (top right) → **Custom repositories** → repository `https://github.com/prusuino/ha_swiss_hail_protection`, type **Integration** → **Add**, then download it as above.
-
-### Manual
-
-1. Copy the `custom_components/swiss_hail_protection` folder into your Home Assistant `config/custom_components/` directory.
-2. Restart Home Assistant.
-
-The MeteoSwiss source reads the radar files with [pyfive](https://github.com/jjhelmus/pyfive), a pure-Python HDF5 reader; Home Assistant installs it (and NumPy) automatically when the integration is first set up. No HDF5 system library is needed.
-
-## Setup
-
-1. Go to **Settings → Devices & Services → Add Integration**.
-2. Search for **"Swiss Hail Protection"**.
-3. Choose the source:
-   - **VKF hail-warning signal:** enter the **device serial** (`deviceId`) and the **interface id** (`hwtypeId`) from your VKF interface sheet (see [Getting access](https://github.com/prusuino/ha_swiss_hail_protection#getting-access-vkf-the-device-serial-and-interface-id)). The serial is letters and digits; the form upper-cases it for you. The field is masked like a password, because the serial is the service's only credential. The integration polls the service once with the values you entered: an unknown serial, an exhausted quota or an unreachable service shows up right here instead of as a failed setup afterwards.
-   - **MeteoSwiss hail radar:** latitude and longitude default to your Home Assistant home location; set the **radius** (default 10 km, up to 50 km) and the **alarm threshold** (probability of hail at which a cell counts as hail, default 80 %). The integration fetches the newest product once to make sure the service is reachable and your location lies inside the radar composite.
-4. Submit. Add the integration again for a second registered device, a second location, or to run both sources side by side — each entry is independent.
-
-If the VKF service stops recognising the serial later (the VKF reassigned or deactivated the device, say), Home Assistant asks you to **reauthenticate** and you enter the current values. **Reconfigure** on an entry changes its serial and interface id, or its location, radius and threshold, at any time. The stored serial is never shown again: reauthentication and reconfiguration ask you to enter it anew, and the entry and its device are simply called *Hail Protection VKF* (in your language).
-
-## Dashboard
-
-The integration ships a **dashboard strategy**: a recipe Home Assistant renders in the browser, rather than a dashboard written into your configuration. Nothing is stored, nothing is overwritten, and the result follows your setup — add a config entry and its section appears on the next page load; remove one and it is gone.
-
-The integration deliberately does not create or modify any dashboard on your behalf — your dashboards stay entirely under your own control.
-
-![Dashboard section of a MeteoSwiss hail radar entry, with hail status, season, hail probability, hail size, radar time and the probability graph of the last six hours](docs/dashboard.png)
-
-### Adding the strategy as a resource
-
-The integration serves the strategy file, but registering it as a Lovelace resource is left to you — the resource list is part of your dashboard configuration, and an integration has no business writing into it. It is a one-time step:
-
-**Settings → Dashboards → ⋮ (top right) → Resources → + Add resource**
-
-| Field | Value |
-|---|---|
-| URL | `/swiss_hail_protection_files/swiss-hail-protection-dashboard.js` |
-| Resource type | JavaScript module |
-
-The *Resources* entry is only shown when **Advanced mode** is enabled in your user profile (click your name at the bottom of the sidebar). Then reload the page (Ctrl/Cmd+Shift+R).
-
-### Using the strategy
-
-1. **Settings → Dashboards → + Add dashboard → New dashboard from scratch**, give it a name.
-2. Open it, then **✏️ (edit) → ⋮ → Raw configuration editor**.
-3. Replace the entire content with:
-
-```yaml
-strategy:
-  type: custom:swiss-hail-protection
-views: []
-```
-
-4. Save.
-
-You get:
-
-- an **Overview** view — one section per config entry: the alarm and the status as tiles; a MeteoSwiss radar entry adds the probability of hail, the expected hail size, the radar time and a history graph of the probability over the last six hours. The sources in use are credited at the bottom.
-
-The strategy also appears under **+ Add dashboard** as *Swiss Hail Protection*, which does the same thing without the raw editor.
-
-Everything the strategy produces is a normal Home Assistant dashboard built from standard cards. If you would rather arrange things yourself, the entities above are all you need — the strategy is an offer, not a requirement.
-
-### Adjusting the strategy
-
-A strategy dashboard has no card editor — the layout is generated fresh on every load. You still have two ways to shape it without giving that up:
-
-**Options.** Anything you add under `strategy:` is passed to the recipe:
-
-```yaml
-strategy:
-  type: custom:swiss-hail-protection
-  title: My title
-  max_columns: 3
-views: []
-```
-
-| Option | Effect |
-|---|---|
-| `title` | dashboard title |
-| `max_columns` | column count of the generated section views |
-
-**One view inside your own dashboard.** Instead of a separate dashboard, let the strategy fill a single view of one you already have. Open your dashboard's raw configuration editor and add a view:
-
-```yaml
-views:
-  - title: Home
-    # ... your own cards ...
-  - title: Swiss Hail Protection
-    strategy:
-      type: custom:swiss-hail-protection
-```
-
-That view is regenerated like the full dashboard is, so new config entries still appear by themselves, while every other view stays yours to edit. The same options work here too.
-
-> **Take control** (⋮ menu) turns a strategy dashboard into a static one you can edit card by card — but it is one-way: the dashboard stops following your config entries from then on. Prefer the two approaches above.
 
 ## Automations
 
@@ -276,18 +169,156 @@ Three things worth building in:
 - **Let the warning win.** While the alarm is `on`, your other blind automations (sun shading, wind, schedules) should not lower the blinds again — add a condition on the binary sensor to them, or stop them with the first automation and resume them with the second.
 - **Trigger on `on`, not on a status text.** The binary sensor is `on` for a real VKF warning, for a VKF test alarm, for any state the VKF might add in the future, and for a radar alarm. Use the `test_alarm` attribute (or the status sensor) only to word a notification differently — the blinds should move in both cases, that is what the VKF function test checks.
 - **With the radar source, add a hold time.** A cell can dip below the threshold for one five-minute product and be back the next. If your blinds should not go up and down in between, let the "cleared" automation wait, for example with a `for: "00:15:00"` on the `off` trigger.
+### More examples
 
-### Function test (VKF)
+**Word the notification differently for a VKF test alarm** (trigger on the status sensor):
+
+```yaml
+triggers:
+  - trigger: swiss_hail_protection.test_alarm_started
+    target:
+      entity_id: sensor.swiss_hail_protection_status_7f3a
+```
+
+The hail alarm switches on as well, so leave the blinds to the alarm trigger and use this one for the notification only.
+
+## Function test (VKF)
 
 The VKF asks every installation to run a **function test** before activating the alarm chain: in the portal at meteo.netitservices.com, switch on the *Testalarm*; within two minutes the binary sensor turns `on` and your blinds should go up; switch the test alarm off and, after the next poll, the sensor turns `off` and the blinds should return. The portal's activity log shows both the delivery and the pick-up of the test alarm. Completing the VKF acceptance protocol is still the owner's job — the integration does not replace it.
 
 The VKF source has been verified against a live VKF registration, including this function test: the test alarm switched from the portal turned the binary sensor `on` with the next poll and raised the blinds through an automation, and the sensor returned to `off` once the test alarm was cleared.
+
+## Dashboard
+
+The integration ships a **dashboard strategy**: a recipe Home Assistant renders in the browser, rather than a dashboard written into your configuration. Nothing is stored, nothing is overwritten, and the result follows your setup — add a config entry and its section appears on the next page load; remove one and it is gone.
+
+The integration deliberately does not create or modify any dashboard on your behalf — your dashboards stay entirely under your own control.
+
+The screenshot at the top of this page shows the section of a MeteoSwiss hail radar entry.
+
+### Adding the strategy as a resource
+
+The integration serves the strategy file, but registering it as a Lovelace resource is left to you — the resource list is part of your dashboard configuration, and an integration has no business writing into it. It is a one-time step:
+
+**Settings → Dashboards → ⋮ (top right) → Resources → + Add resource**
+
+| Field | Value |
+|---|---|
+| URL | `/swiss_hail_protection_files/swiss-hail-protection-dashboard.js` |
+| Resource type | JavaScript module |
+
+The *Resources* entry is only shown when **Advanced mode** is enabled in your user profile (click your name at the bottom of the sidebar). Then reload the page (Ctrl/Cmd+Shift+R).
+
+### Using the strategy
+
+1. **Settings → Dashboards → + Add dashboard → New dashboard from scratch**, give it a name.
+2. Open it, then **✏️ (edit) → ⋮ → Raw configuration editor**.
+3. Replace the entire content with:
+
+```yaml
+strategy:
+  type: custom:swiss-hail-protection
+views: []
+```
+
+4. Save.
+
+You get:
+
+- an **Overview** view — one section per config entry: the alarm and the status as tiles; a MeteoSwiss radar entry adds the probability of hail, the expected hail size, the radar time and a history graph of the probability over the last six hours. The sources in use are credited at the bottom.
+
+The strategy also appears under **+ Add dashboard** as *Swiss Hail Protection*, which does the same thing without the raw editor.
+
+Everything the strategy produces is a normal Home Assistant dashboard built from standard cards. If you would rather arrange things yourself, the entities above are all you need — the strategy is an offer, not a requirement.
+
+### Adjusting the strategy
+
+A strategy dashboard has no card editor — the layout is generated fresh on every load. You still have two ways to shape it without giving that up:
+
+**Options.** Anything you add under `strategy:` is passed to the recipe:
+
+```yaml
+strategy:
+  type: custom:swiss-hail-protection
+  title: My title
+  max_columns: 3
+views: []
+```
+
+| Option | Effect |
+|---|---|
+| `title` | dashboard title |
+| `max_columns` | column count of the generated section views |
+
+**One view inside your own dashboard.** Instead of a separate dashboard, let the strategy fill a single view of one you already have. Open your dashboard's raw configuration editor and add a view:
+
+```yaml
+views:
+  - title: Home
+    # ... your own cards ...
+  - title: Swiss Hail Protection
+    strategy:
+      type: custom:swiss-hail-protection
+```
+
+That view is regenerated like the full dashboard is, so new config entries still appear by themselves, while every other view stays yours to edit. The same options work here too.
+
+> **Take control** (⋮ menu) turns a strategy dashboard into a static one you can edit card by card — but it is one-way: the dashboard stops following your config entries from then on. Prefer the two approaches above.
+
+## Language
+
+Entity names, the device name/manufacturer/model, the config flow and the sensor states adapt to your Home Assistant language — German, English, French and Italian are supported, with English as the fallback.
+
+## Installation
+
+### Home Assistant Marketplace (recommended)
+
+1. Open **Settings → Marketplace** (Home Assistant 2026.11 or newer; on older versions open **HACS**), search for **"Swiss Hail Protection"** and download it — or use the button, which opens the integration directly in your Marketplace:
+
+   [![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_hail_protection&category=integration)
+
+2. Restart Home Assistant.
+
+The integration is listed in the Marketplace default catalog (formerly the HACS default store), so no custom repository is needed. The Marketplace then offers new releases like for any other integration.
+
+If your Marketplace does not show it yet (a newly listed repository can take a few hours to appear), add it as a custom repository once: Marketplace → three-dot menu (top right) → **Custom repositories** → repository `https://github.com/prusuino/ha_swiss_hail_protection`, type **Integration** → **Add**, then download it as above.
+
+### Manual
+
+1. Copy the `custom_components/swiss_hail_protection` folder into your Home Assistant `config/custom_components/` directory.
+2. Restart Home Assistant.
+
+The MeteoSwiss source reads the radar files with [pyfive](https://github.com/jjhelmus/pyfive), a pure-Python HDF5 reader; Home Assistant installs it (and NumPy) automatically when the integration is first set up. No HDF5 system library is needed.
+
+## Setup
+
+1. Go to **Settings → Devices & Services → Add Integration**.
+2. Search for **"Swiss Hail Protection"**.
+3. Choose the source:
+   - **VKF hail-warning signal:** enter the **device serial** (`deviceId`) and the **interface id** (`hwtypeId`) from your VKF interface sheet (see [Getting access](https://github.com/prusuino/ha_swiss_hail_protection#getting-access-vkf-the-device-serial-and-interface-id)). The serial is letters and digits; the form upper-cases it for you. The field is masked like a password, because the serial is the service's only credential. The integration polls the service once with the values you entered: an unknown serial, an exhausted quota or an unreachable service shows up right here instead of as a failed setup afterwards.
+   - **MeteoSwiss hail radar:** latitude and longitude default to your Home Assistant home location; set the **radius** (default 10 km, up to 50 km) and the **alarm threshold** (probability of hail at which a cell counts as hail, default 80 %). The integration fetches the newest product once to make sure the service is reachable and your location lies inside the radar composite.
+4. Submit. Add the integration again for a second registered device, a second location, or to run both sources side by side — each entry is independent.
+
+If the VKF service stops recognising the serial later (the VKF reassigned or deactivated the device, say), Home Assistant asks you to **reauthenticate** and you enter the current values. **Reconfigure** on an entry changes its serial and interface id, or its location, radius and threshold, at any time. The stored serial is never shown again: reauthentication and reconfiguration ask you to enter it anew, and the entry and its device are simply called *Hail Protection VKF* (in your language).
 
 ## Removal
 
 1. **Settings → Devices & services → Swiss Hail Protection**, open the entry's menu (⋮) and choose **Delete**; repeat for every device and location. The entities, their history and the device go with the entry. A VKF entry's device serial is stored only in that entry and vanishes with it.
 2. If you registered the strategy file as a dashboard resource, remove it under **Settings → Dashboards → Resources** and delete the dashboard built from it.
 3. Remove the integration itself in the **Marketplace** (or HACS), then restart Home Assistant. With a manual installation, delete `custom_components/swiss_hail_protection` instead. Your VKF registration is not affected; the service simply stops seeing polls from this instance.
+
+## Troubleshooting
+
+- **Setup answers that the service does not know the device.** The VKF service only answers for a device the VKF has registered, and the serial and the interface id are issued at registration. Check both against your interface sheet (see [Getting access](https://github.com/prusuino/ha_swiss_hail_protection#getting-access-vkf-the-device-serial-and-interface-id)).
+- **Home Assistant asks me to reauthenticate.** The VKF service no longer recognises the serial, for example because the VKF reassigned or deactivated the device. Enter the current values (see [Setup](https://github.com/prusuino/ha_swiss_hail_protection#setup)).
+- **All entities are unavailable.** The data service is unreachable, refuses the poll or has published no product for 20 minutes. The entities come back with the next successful refresh; after three failed refreshes in a row a repair notice appears (see [Notes](https://github.com/prusuino/ha_swiss_hail_protection#notes)).
+- **A VKF entry is unavailable after many restarts on one day.** The service caps the number of polls per device and day. The entities return with the next poll the service accepts (see *VKF polling* in the [Notes](https://github.com/prusuino/ha_swiss_hail_protection#notes)).
+- **The status shows "off season" and the alarm never comes on.** MeteoSwiss computes the hail products only from 1 April to 30 September (see *MeteoSwiss season* in the [Notes](https://github.com/prusuino/ha_swiss_hail_protection#notes)).
+- **The alarm is on, but there is no hail.** On a VKF entry it can be a test alarm: the binary sensor is on for both, and the status sensor tells them apart (see [Function test](https://github.com/prusuino/ha_swiss_hail_protection#function-test-vkf)). On a radar entry the radius and the threshold decide; change them with **Reconfigure** (see [Setup](https://github.com/prusuino/ha_swiss_hail_protection#setup)).
+- **The blinds go up and down several times during one thunderstorm.** With the radar source a cell can dip below the threshold for one five-minute product. Use the hold time of the [blueprint](https://github.com/prusuino/ha_swiss_hail_protection#blueprint-raise-blinds-on-hail-alarm), or a `for:` on your own "cleared" trigger (see [Building it yourself](https://github.com/prusuino/ha_swiss_hail_protection#building-it-yourself)).
+- **The triggers or conditions are not in the automation editor.** The triggers need Home Assistant 2026.10 or newer, the conditions 2026.11 or newer (see [Triggers and conditions](https://github.com/prusuino/ha_swiss_hail_protection#triggers-and-conditions-in-the-automation-editor)).
+- **The dashboard *Swiss Hail Protection* is not offered under + Add dashboard.** The strategy file is not registered as a resource yet, or the page has not been reloaded since (see [Adding the strategy as a resource](https://github.com/prusuino/ha_swiss_hail_protection#adding-the-strategy-as-a-resource)).
+- **Something else.** Switch on debug logging on the integration's page (**Enable debug logging**), reproduce the problem, switch it off again and attach the log and the entry's **Download diagnostics** file to an [issue](https://github.com/prusuino/ha_swiss_hail_protection/issues). Look through the file first: entity ids and names stay readable.
 
 ## Quality scale
 
