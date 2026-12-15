@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1 — 2026-12-15
+
+- **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.
+- Nothing changes in how the integration works.
+
 ## 1.8.0 — 2026-12-01
 
 - **Quality scale: Gold.** The entity names now come from Home Assistant's translation files (German, English, French and Italian) instead of the integration's own list, and the messages for a failed update or a failed start (VKF service unreachable, daily quota exhausted, device serial no longer recognised, no current radar product, radar data unreadable) are translated into the same four languages. The icons were already in `icons.json`. The manifest declares the **gold** tier.
