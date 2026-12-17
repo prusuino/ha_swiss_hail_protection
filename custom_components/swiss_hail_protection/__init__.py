@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from .const import CONF_DEVICE_ID, DOMAIN, SOURCE_VKF
-from .coordinator import HailCoordinator, MeteoSwissCoordinator, MeteoSwissNoCurrentData, create_coordinator
+from .coordinator import HailCoordinator, MeteoSwissNoCurrentData, VkfRefusedError, create_coordinator
 from .device import entry_source, entry_title
 from .frontend import async_serve_frontend
 from .issues import async_clear_entry_issues
@@ -48,21 +48,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: HailConfigEntry) -> bool
         )
 
     coordinator = create_coordinator(hass, entry)
-    if isinstance(coordinator, MeteoSwissCoordinator):
-        # A publication gap at MeteoSwiss is not a reason to fail the setup: the
-        # entities stay unavailable and recover with the next product. Anything
-        # else (service unreachable, decode error) is retried the usual way.
-        await coordinator.async_refresh()
-        if not coordinator.last_update_success:
-            if not isinstance(coordinator.last_exception, MeteoSwissNoCurrentData):
-                raise _not_ready(coordinator.last_exception)
-            _LOGGER.warning(
-                "%s: MeteoSwiss has published no hail product for the recent slots; "
-                "the entities stay unavailable until one appears",
-                entry.title,
-            )
-    else:
-        await coordinator.async_config_entry_first_refresh()
+    # A publication gap at MeteoSwiss or a refused VKF poll is not a reason to
+    # fail the setup: the entities stay unavailable and recover with the next
+    # good refresh. Anything else (service unreachable, decode error) is
+    # retried the usual way.
+    await coordinator.async_refresh()
+    if not coordinator.last_update_success:
+        error = coordinator.last_exception
+        if not isinstance(error, (MeteoSwissNoCurrentData, VkfRefusedError)):
+            raise _not_ready(error)
+        _LOGGER.warning("%s: %s; the entities stay unavailable until the source delivers again", entry.title, error)
 
     entry.runtime_data = coordinator
     await async_serve_frontend(hass)

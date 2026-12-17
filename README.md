@@ -100,6 +100,7 @@ What it does:
 - **Alarm starts** (real warning or VKF test alarm): stores the current positions of the selected covers in a snapshot scene and raises them. Your own additional actions (a notification, pausing other blind automations) run afterwards.
 - **Alarm over for the hold time** (default 15 minutes): restores the positions from the snapshot and deletes it, then runs your additional all-clear actions. The hold time keeps the blinds from going up and down when a radar cell dips below the threshold for one five-minute product.
 - An alarm that returns while the blinds are still up does not overwrite the snapshot, so the original positions survive. Covers without position reporting are restored to open or closed.
+- When the source fails during an alarm, the blinds stay up until it delivers again and has reported no hail for the hold time.
 
 Set *Restore the blinds afterwards* to off if you prefer to lower them yourself.
 
@@ -169,6 +170,8 @@ Three things worth building in:
 - **Let the warning win.** While the alarm is `on`, your other blind automations (sun shading, wind, schedules) should not lower the blinds again — add a condition on the binary sensor to them, or stop them with the first automation and resume them with the second.
 - **Trigger on `on`, not on a status text.** The binary sensor is `on` for a real VKF warning, for a VKF test alarm, for any state the VKF might add in the future, and for a radar alarm. Use the `test_alarm` attribute (or the status sensor) only to word a notification differently — the blinds should move in both cases, that is what the VKF function test checks.
 - **With the radar source, add a hold time.** A cell can dip below the threshold for one five-minute product and be back the next. If your blinds should not go up and down in between, let the "cleared" automation wait, for example with a `for: "00:15:00"` on the `off` trigger.
+- **Think of outages.** If the source fails during an alarm, the sensor goes from `on` to `unavailable` and then straight to `off`, and the `from: "on"` above does not see that. The trigger `swiss_hail_protection.alarm_cleared` (Home Assistant 2026.10 and later) and the blueprint handle it.
+
 ### More examples
 
 **Word the notification differently for a VKF test alarm** (trigger on the status sensor):

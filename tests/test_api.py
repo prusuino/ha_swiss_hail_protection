@@ -39,6 +39,7 @@ async def test_state_code_is_returned_as_it_is(hass: HomeAssistant, aioclient_mo
     [
         (404, None, HailApiVendorError),  # a web server's 404, not the service's word
         (404, {"exception": "DeviceNotFoundException"}, HailApiDeviceNotFoundError),
+        (400, {"exception": "HardwareTypeException", "message": "x"}, HailApiDeviceNotFoundError),
         (400, {"exception": "DeviceNotFoundException", "message": "x"}, HailApiDeviceNotFoundError),
         (429, None, HailApiTooManyPollsError),
         (400, {"exception": "TooManyPollsException", "message": "x"}, HailApiTooManyPollsError),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.3 — 2026-12-17
+
+- **Fixed: after a restart during a fault of the VKF service the hail signal could return up to ten minutes late.** When the service denies the device or the daily quota is used up, the entry now loads with unavailable entities and polls every two minutes as usual. Before, Home Assistant retried the setup at growing intervals.
+- **Fixed in the blueprint "raise blinds on hail alarm": the blinds stayed up when the source failed during an alarm** and came back without hail. They are now restored after the hold time. Import the blueprint again to get the change (blueprint page → menu → *Re-import blueprint*).
+- An interface id that does not fit the serial is now named as such in the setup form, instead of "unexpected answer".
+
 ## 1.8.2 — 2026-12-17
 
 - **Fixed: the VKF signal stopped until you entered the serial again** ([#3](https://github.com/prusuino/ha_swiss_hail_protection/issues/3), reported by @redneckdba). A single "device not found" answer from the VKF service ended the polling for good, and with it the hail warning. Now the integration keeps polling every two minutes and recovers on its own as soon as the service answers normally, also after a restart during such a fault. If you use the VKF signal, please update.

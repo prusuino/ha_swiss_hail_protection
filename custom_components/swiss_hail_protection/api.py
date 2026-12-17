@@ -70,7 +70,8 @@ async def async_poll_state(
                 name = payload.get("exception") if isinstance(payload, dict) else None
                 # Only the service's own word counts: a bare 404 comes from a
                 # web server in front of it and says nothing about the device.
-                if name == "DeviceNotFoundException":
+                # HardwareTypeException: the interface id does not fit the serial.
+                if name in ("DeviceNotFoundException", "HardwareTypeException"):
                     raise HailApiDeviceNotFoundError(name)
                 if name == "TooManyPollsException" or resp.status == 429:
                     raise HailApiTooManyPollsError(name or f"HTTP {resp.status}")

@@ -107,6 +107,15 @@ class MeteoSwissNoCurrentData(UpdateFailed):
     """
 
 
+class VkfRefusedError(UpdateFailed):
+    """The VKF service answered, but refused the poll (device denied or quota used up).
+
+    Like a gap at MeteoSwiss this does not fail the setup: Home Assistant
+    would space its retries up to ten minutes apart, and a hail warning must
+    come back with the next regular poll.
+    """
+
+
 class HailCoordinator(DataUpdateCoordinator[HailData]):
     """Common base: one coordinator per config entry."""
 
@@ -133,7 +142,7 @@ class VkfCoordinator(HailCoordinator):
         super().__init__(hass, entry, VKF_UPDATE_INTERVAL_SECONDS)
         self._unknown_code_logged = False
         # When the service began to deny each entry's device. Kept outside of
-        # the coordinator, which is a new one at every attempt to set up.
+        # the coordinator, which is a new one after every reload.
         self._denied: dict[str, datetime] = hass.data.setdefault(f"{DOMAIN}_denied_since", {})
 
     @callback
@@ -173,14 +182,14 @@ class VkfCoordinator(HailCoordinator):
         except HailApiDeviceNotFoundError as err:
             # Not ConfigEntryAuthFailed: that would end the polling for good.
             self._device_denied()
-            raise UpdateFailed(
+            raise VkfRefusedError(
                 "The VKF service does not recognise the configured device serial",
                 translation_domain=DOMAIN,
                 translation_key="device_not_recognised",
             ) from err
         except HailApiTooManyPollsError as err:
             self.issues.failure("unreachable", {"host": "meteo.netitservices.com"})
-            raise UpdateFailed(
+            raise VkfRefusedError(
                 "VKF hail-warning service refused the poll: daily quota exhausted",
                 translation_domain=DOMAIN,
                 translation_key="vkf_quota_exhausted",

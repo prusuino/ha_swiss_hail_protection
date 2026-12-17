@@ -75,9 +75,10 @@ triggers:
     entity_id: !input alarm_sensor
     to: "on"
     id: alarm
+  # No "from": when the source fails during an alarm, the entity comes back
+  # from unavailable straight to off. The snapshot tells whether an alarm is open.
   - trigger: state
     entity_id: !input alarm_sensor
-    from: "on"
     to: "off"
     for: !input hold_time
     id: cleared
@@ -98,8 +99,9 @@ actions:
           - if:
               # Only snapshot when none is waiting: an alarm that returns
               # while the blinds are still up must not record them as open.
+              # Taken without "restore" as well: it also marks an open alarm.
               - condition: template
-                value_template: "{{ restore and states[scene_entity] is none }}"
+                value_template: "{{ states[scene_entity] is none }}"
             then:
               - action: scene.create
                 data:
@@ -112,15 +114,17 @@ actions:
       - conditions:
           - condition: trigger
             id: cleared
+          - condition: template
+            value_template: "{{ states[scene_entity] is not none }}"
         sequence:
           - if:
               - condition: template
-                value_template: "{{ restore and states[scene_entity] is not none }}"
+                value_template: "{{ restore }}"
             then:
               - action: scene.turn_on
                 target:
                   entity_id: "{{ scene_entity }}"
-              - action: scene.delete
-                target:
-                  entity_id: "{{ scene_entity }}"
+          - action: scene.delete
+            target:
+              entity_id: "{{ scene_entity }}"
           - sequence: !input cleared_actions

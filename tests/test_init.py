@@ -148,24 +148,40 @@ async def test_vkf_denied_device_is_polled_on_and_recovers(
         assert state_of(hass, entry, "alarm", "binary_sensor").state == "off"
 
 
-async def test_vkf_denied_device_at_the_start_is_retried(
+async def test_vkf_denied_device_at_the_start_is_polled_as_usual(
     hass: HomeAssistant, enable_custom_integrations, freezer
 ) -> None:
+    """A failed setup would be retried up to ten minutes apart."""
     entry = vkf_entry(hass)
     with patch(COORD + "async_poll_state", side_effect=NOT_FOUND) as poll:
         await setup(hass, entry)
-        assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert entry.state is ConfigEntryState.LOADED
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "unavailable"
         assert _reauth_flows(hass) == 0
-        # the time counts over the attempts to set up
+        # the time counts on over a reload
         freezer.tick(6 * 3600 + 10)
         await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
-        assert entry.state is ConfigEntryState.SETUP_RETRY and _reauth_flows(hass) == 1
+        assert _reauth_flows(hass) == 1
 
+        poll.side_effect, poll.return_value = None, 1
+        freezer.tick(125)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
+        assert _reauth_flows(hass) == 0
+
+
+async def test_vkf_quota_used_up_at_the_start_does_not_fail_the_setup(
+    hass: HomeAssistant, enable_custom_integrations
+) -> None:
+    entry = vkf_entry(hass)
+    with patch(COORD + "async_poll_state", side_effect=HailApiTooManyPollsError("TooManyPollsException")) as poll:
+        await setup(hass, entry)
+        assert entry.state is ConfigEntryState.LOADED
         poll.side_effect, poll.return_value = None, 0
-        await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-    assert entry.state is ConfigEntryState.LOADED and _reauth_flows(hass) == 0
+        await refresh(hass, entry)
+    assert state_of(hass, entry, "alarm", "binary_sensor").state == "off"
 
 
 async def test_vkf_service_down_at_setup_is_retried(hass: HomeAssistant, enable_custom_integrations) -> None:
@@ -261,7 +277,7 @@ async def test_radar_publication_gap_at_setup_does_not_fail_it(hass: HomeAssista
     with fetch as fetched, evaluate, caplog.at_level(logging.WARNING):
         await setup(hass, entry)
         assert entry.state is ConfigEntryState.LOADED
-        assert "published no hail product" in caplog.text
+        assert "the entities stay unavailable until the source delivers again" in caplog.text
         assert state_of(hass, entry, "alarm", "binary_sensor").state == "unavailable"
         assert state_of(hass, entry, "radar_time").state == "unavailable"  # there never was a product
 
