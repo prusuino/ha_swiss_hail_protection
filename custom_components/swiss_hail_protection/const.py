@@ -18,6 +18,9 @@ VKF_REQUEST_TIMEOUT_SECONDS = 15
 # The service recalculates the hail forecast every five minutes and requires
 # clients to poll every 120 seconds (the same cadence as the VKF signal box).
 VKF_UPDATE_INTERVAL_SECONDS = 120
+# The service sometimes answers "device not found" for a registered device.
+# Only when it has said nothing else for this long is the serial questioned.
+VKF_NOT_RECOGNISED_GRACE_SECONDS = 6 * 3600
 
 CONF_DEVICE_ID = "device_id"
 CONF_HWTYPE_ID = "hwtype_id"

@@ -12,6 +12,7 @@ from unittest.mock import patch
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.swiss_hail_protection.api import (
     HailApiCommunicationError,
@@ -93,13 +94,78 @@ async def test_vkf_undocumented_state_code_raises_the_alarm(hass: HomeAssistant,
     assert sum("undocumented state 7" in record.message for record in caplog.records) == 1  # said once, not every two minutes
 
 
-async def test_vkf_unknown_serial_asks_for_a_new_one(hass: HomeAssistant, enable_custom_integrations) -> None:
+def _reauth_flows(hass: HomeAssistant) -> int:
+    return sum(flow["context"]["source"] == SOURCE_REAUTH for flow in hass.config_entries.flow.async_progress())
+
+
+NOT_FOUND = HailApiDeviceNotFoundError("DeviceNotFoundException")
+
+
+async def test_vkf_denied_device_is_polled_on_and_recovers(
+    hass: HomeAssistant, enable_custom_integrations, freezer
+) -> None:
+    """Issue #3: one "device not found" ended the polling until the user acted."""
     entry = vkf_entry(hass)
-    with patch(COORD + "async_poll_state", side_effect=HailApiDeviceNotFoundError("DeviceNotFoundException")):
+    issue_id = f"not_recognised_{entry.entry_id}"
+
+    async def later(seconds: int) -> None:
+        freezer.tick(seconds)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    with patch(COORD + "async_poll_state", return_value=0) as poll:
         await setup(hass, entry)
-    assert entry.state is ConfigEntryState.SETUP_ERROR
-    flows = hass.config_entries.flow.async_progress()
-    assert [flow["context"]["source"] for flow in flows] == [SOURCE_REAUTH]
+        poll.side_effect = NOT_FOUND
+        await later(125)
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "unavailable"
+        assert _reauth_flows(hass) == 0
+        polls = poll.call_count
+        await later(125)
+        await later(125)
+        assert poll.call_count == polls + 2  # goes on by itself
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+        poll.side_effect, poll.return_value = None, 1
+        await later(125)
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+        # hours later: the earlier episode does not count
+        poll.side_effect = NOT_FOUND
+        await later(7 * 3600)
+        assert _reauth_flows(hass) == 0
+        # six hours at a stretch: now ask, once, and poll on
+        await later(6 * 3600 + 10)
+        assert _reauth_flows(hass) == 1
+        polls = poll.call_count
+        await later(125)
+        assert poll.call_count == polls + 1 and _reauth_flows(hass) == 1
+
+        # it was the service after all
+        poll.side_effect, poll.return_value = None, 0
+        await later(125)
+        assert _reauth_flows(hass) == 0
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "off"
+
+
+async def test_vkf_denied_device_at_the_start_is_retried(
+    hass: HomeAssistant, enable_custom_integrations, freezer
+) -> None:
+    entry = vkf_entry(hass)
+    with patch(COORD + "async_poll_state", side_effect=NOT_FOUND) as poll:
+        await setup(hass, entry)
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert _reauth_flows(hass) == 0
+        # the time counts over the attempts to set up
+        freezer.tick(6 * 3600 + 10)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.SETUP_RETRY and _reauth_flows(hass) == 1
+
+        poll.side_effect, poll.return_value = None, 0
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED and _reauth_flows(hass) == 0
 
 
 async def test_vkf_service_down_at_setup_is_retried(hass: HomeAssistant, enable_custom_integrations) -> None:

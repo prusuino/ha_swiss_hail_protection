@@ -68,8 +68,10 @@ async def async_poll_state(
             if resp.status >= 400:
                 payload = await _read_json(resp)
                 name = payload.get("exception") if isinstance(payload, dict) else None
-                if name == "DeviceNotFoundException" or resp.status == 404:
-                    raise HailApiDeviceNotFoundError(name or f"HTTP {resp.status}")
+                # Only the service's own word counts: a bare 404 comes from a
+                # web server in front of it and says nothing about the device.
+                if name == "DeviceNotFoundException":
+                    raise HailApiDeviceNotFoundError(name)
                 if name == "TooManyPollsException" or resp.status == 429:
                     raise HailApiTooManyPollsError(name or f"HTTP {resp.status}")
                 raise HailApiVendorError(resp.status, name)

@@ -5,9 +5,9 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import UnknownFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -46,6 +46,7 @@ from .const import (
     STATUS_HAIL,
     STATUS_NO_HAIL,
     STATUS_OFF_SEASON,
+    VKF_NOT_RECOGNISED_GRACE_SECONDS,
     VKF_UPDATE_INTERVAL_SECONDS,
 )
 
@@ -131,6 +132,35 @@ class VkfCoordinator(HailCoordinator):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(hass, entry, VKF_UPDATE_INTERVAL_SECONDS)
         self._unknown_code_logged = False
+        # When the service began to deny each entry's device. Kept outside of
+        # the coordinator, which is a new one at every attempt to set up.
+        self._denied: dict[str, datetime] = hass.data.setdefault(f"{DOMAIN}_denied_since", {})
+
+    @callback
+    def _device_denied(self) -> None:
+        """The service said "device not found".
+
+        It also does that for a moment with a device it knows. So the polling
+        goes on whatever happens (a hail signal must come back by itself), and
+        the user is asked for a new serial only when the denial lasts.
+        """
+        now = dt_util.utcnow()
+        since = self._denied.setdefault(self._entry.entry_id, now)
+        self.issues.failure("not_recognised")
+        if now - since >= timedelta(seconds=VKF_NOT_RECOGNISED_GRACE_SECONDS):
+            self._entry.async_start_reauth(self.hass)
+
+    @callback
+    def _device_accepted(self) -> None:
+        """The serial is right after all: withdraw the question for a new one."""
+        self.issues.clear("not_recognised")
+        if self._denied.pop(self._entry.entry_id, None) is None:
+            return
+        for flow in list(self._entry.async_get_active_flows(self.hass, {SOURCE_REAUTH})):
+            try:
+                self.hass.config_entries.flow.async_abort(flow["flow_id"])
+            except UnknownFlow:  # just finished by the user
+                pass
 
     async def _async_update_data(self) -> HailData:
         data = self._entry.data
@@ -141,9 +171,9 @@ class VkfCoordinator(HailCoordinator):
                 int(data[CONF_HWTYPE_ID]),
             )
         except HailApiDeviceNotFoundError as err:
-            # The serial is the only credential: if the service no longer
-            # knows it, the user has to enter a new one (reauth flow).
-            raise ConfigEntryAuthFailed(
+            # Not ConfigEntryAuthFailed: that would end the polling for good.
+            self._device_denied()
+            raise UpdateFailed(
                 "The VKF service does not recognise the configured device serial",
                 translation_domain=DOMAIN,
                 translation_key="device_not_recognised",
@@ -164,6 +194,7 @@ class VkfCoordinator(HailCoordinator):
                 translation_placeholders={"error": str(err)},
             ) from err
         self.issues.clear("unreachable")
+        self._device_accepted()
 
         if state_code not in STATE_CODE_TO_STATUS and not self._unknown_code_logged:
             self._unknown_code_logged = True

@@ -301,7 +301,7 @@ class SwissHailProtectionConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
-        """Started by the VKF coordinator when the service no longer knows the serial."""
+        """Started by the VKF coordinator when the service has denied the serial for hours."""
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(

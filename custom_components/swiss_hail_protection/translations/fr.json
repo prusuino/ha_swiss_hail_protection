@@ -179,6 +179,10 @@
     "no_products": {
       "title": "Swiss Hail Protection : aucun produit grêle depuis environ une heure",
       "description": "MétéoSuisse ({host}) n'a publié aucun produit radar grêle depuis environ une heure. Hors saison de grêle c'est normal et les entités restent simplement indisponibles ; en été cela signale une lacune de publication chez MétéoSuisse. Rien à faire de ton côté ; cet avis disparaît avec le prochain produit."
+    },
+    "not_recognised": {
+      "title": "Swiss Hail Protection : appareil AEAI non reconnu",
+      "description": "Le service d'alerte grêle de l'AEAI répond depuis plusieurs interrogations qu'il ne connaît pas le numéro de série. **D'ici là, aucune alerte grêle de l'AEAI n'arrive.** C'est souvent une panne passagère du service : l'intégration continue de l'interroger et cet avis disparaît de lui-même. Si cela dure six heures, Home Assistant demande un nouveau numéro de série."
     }
   },
   "exceptions": {

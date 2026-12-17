@@ -179,6 +179,10 @@
     "no_products": {
       "title": "Swiss Hail Protection: seit etwa einer Stunde kein Hagelprodukt",
       "description": "MeteoSchweiz unter {host} hat seit etwa einer Stunde kein Hagelradar-Produkt veröffentlicht. Ausserhalb der Hagelsaison ist das normal und die Entitäten bleiben einfach nicht verfügbar; im Sommer bedeutet es eine Publikationslücke bei MeteoSchweiz. Du musst nichts tun; dieser Hinweis verschwindet mit dem nächsten Produkt."
+    },
+    "not_recognised": {
+      "title": "Swiss Hail Protection: VKF-Gerät wird nicht erkannt",
+      "description": "Der VKF-Hagelwarndienst antwortet seit mehreren Abfragen, dass er die Geräte-Seriennummer nicht kennt. **Bis dahin kommt keine VKF-Hagelwarnung.** Oft ist das eine vorübergehende Störung des Dienstes: Die Integration fragt weiter ab, und dieser Hinweis verschwindet von selbst. Hält es sechs Stunden an, fragt Home Assistant nach einer neuen Seriennummer."
     }
   },
   "exceptions": {

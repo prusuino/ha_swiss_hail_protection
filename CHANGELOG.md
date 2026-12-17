@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.2 — 2026-12-17
+
+- **Fixed: the VKF signal stopped until you entered the serial again** ([#3](https://github.com/prusuino/ha_swiss_hail_protection/issues/3), reported by @redneckdba). A single "device not found" answer from the VKF service ended the polling for good, and with it the hail warning. Now the integration keeps polling every two minutes and recovers on its own as soon as the service answers normally, also after a restart during such a fault. If you use the VKF signal, please update.
+- Home Assistant asks for a new serial only when the service has denied the device for six hours at a stretch, and withdraws the question if the service accepts it again.
+- A notice under *Settings → Repairs* tells you after three such answers in a row that there is no VKF warning at the moment.
+
 ## 1.8.1 — 2026-12-15
 
 - **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.

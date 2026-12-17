@@ -48,7 +48,7 @@ rules:
     comment: PARALLEL_UPDATES = 0 on both platforms; the entities only read their coordinator.
   reauthentication-flow:
     status: done
-    comment: A serial the VKF service no longer knows starts the reauth flow.
+    comment: A serial the VKF service has denied for six hours starts the reauth flow; the polling goes on meanwhile.
   test-coverage:
     status: done
     comment: Above 95 % of statements and branches; the test workflow fails below that.
@@ -82,7 +82,7 @@ rules:
     comment: Names from entity.<platform>.<key>.name in German, English, French and Italian. The device name, manufacturer and model stay with localization.py.
   exception-translations:
     status: done
-    comment: Every UpdateFailed, the ConfigEntryAuthFailed and the ConfigEntryNotReady carry a translation key (exceptions in strings.json).
+    comment: Every UpdateFailed and the ConfigEntryNotReady carry a translation key (exceptions in strings.json).
   icon-translations:
     status: done
     comment: Entity icons in icons.json under entity.binary_sensor and entity.sensor, next to those of the triggers and conditions.
