@@ -6,9 +6,10 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import CONF_DEVICE_ID, DOMAIN, SOURCE_VKF
-from .coordinator import HailCoordinator, MeteoSwissNoCurrentData, VkfRefusedError, create_coordinator
+from .coordinator import HailCoordinator, create_coordinator
 from .device import entry_source, entry_title
 from .frontend import async_serve_frontend
 from .issues import async_clear_entry_issues
@@ -48,14 +49,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HailConfigEntry) -> bool
         )
 
     coordinator = create_coordinator(hass, entry)
-    # A publication gap at MeteoSwiss or a refused VKF poll is not a reason to
-    # fail the setup: the entities stay unavailable and recover with the next
-    # good refresh. Anything else (service unreachable, decode error) is
-    # retried the usual way.
+    # A source that does not deliver is not a reason to fail the setup: Home
+    # Assistant would space its retries up to ten minutes apart, and a hail
+    # warning must come back with the next regular poll. The entities stay
+    # unavailable until then. Only an unexpected failure is retried the usual way.
     await coordinator.async_refresh()
     if not coordinator.last_update_success:
         error = coordinator.last_exception
-        if not isinstance(error, (MeteoSwissNoCurrentData, VkfRefusedError)):
+        if not isinstance(error, UpdateFailed):
             raise _not_ready(error)
         _LOGGER.warning("%s: %s; the entities stay unavailable until the source delivers again", entry.title, error)
 

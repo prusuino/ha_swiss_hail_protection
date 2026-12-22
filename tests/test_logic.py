@@ -43,7 +43,7 @@ def test_meteoswiss_status():
     assert _status_for(_evaluation(0.0), january, 80).status == STATUS_OFF_SEASON
     assert _status_for(_evaluation(0.0), july, 80).status == STATUS_NO_HAIL  # an empty summer product is simply calm
     nodata = _status_for(_evaluation(None, poh_home=None), july, 80)
-    assert nodata.alarm is False and nodata.status is None
+    assert nodata.alarm is None and nodata.status is None
 
 
 def test_grid_position_of_bern_and_outside():

@@ -83,7 +83,7 @@ The alarm binary sensor of a MeteoSwiss entry carries `radar_time`, `poh_max`, `
 
 `<id>` is a four-character tag of the config entry (the last four characters of its id, lower-cased), so a second entry gets distinct entity ids. These are the ids suggested when an entity is first created; any entity can be renamed in its settings.
 
-All entities become **unavailable** while their data service is unreachable, refuses the poll or has published no product for the last 20 minutes, and come back on the next successful refresh — they never show a stale value. The one exception is the diagnostic radar time sensor of a MeteoSwiss entry, which keeps the time of the newest product so you can see how long the gap is. The VKF portal, for its part, notifies the registered contacts when a device has not polled for an hour (the *Alarmkette*), so an outage on either side is noticed.
+All entities become **unavailable** while their data service is unreachable, refuses the poll or has published no product for the last 20 minutes, and come back on the next successful refresh — they never show a stale value. If a radar product arrives but holds no data for your radius (a radar failure), the alarm is **unknown** rather than off. The one exception is the diagnostic radar time sensor of a MeteoSwiss entry, which keeps the time of the newest product so you can see how long the gap is. The VKF portal, for its part, notifies the registered contacts when a device has not polled for an hour (the *Alarmkette*), so an outage on either side is noticed.
 
 ## Automations
 
@@ -101,6 +101,8 @@ What it does:
 - **Alarm over for the hold time** (default 15 minutes): restores the positions from the snapshot and deletes it, then runs your additional all-clear actions. The hold time keeps the blinds from going up and down when a radar cell dips below the threshold for one five-minute product.
 - An alarm that returns while the blinds are still up does not overwrite the snapshot, so the original positions survive. Covers without position reporting are restored to open or closed.
 - When the source fails during an alarm, the blinds stay up until it delivers again and has reported no hail for the hold time.
+- An alarm that is already on when Home Assistant starts raises the blinds as well. The snapshot does not survive a restart, though: after a restart during an alarm the blinds stay up at the all-clear, and your all-clear actions still run. If the alarm ends while Home Assistant is down, they do not run.
+- A new alarm raises the blinds at once, even while your own actions of the last alarm or all-clear are still waiting for something; those are stopped. A blind that reports an error does not keep your own actions (the notification) from running.
 
 Set *Restore the blinds afterwards* to off if you prefer to lower them yourself.
 
@@ -140,6 +142,12 @@ automation:
       - trigger: state
         entity_id: binary_sensor.swiss_hail_protection_alarm_7f3a
         to: "on"
+      - trigger: homeassistant  # an alarm already on at the start
+        event: start
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.swiss_hail_protection_alarm_7f3a
+        state: "on"
     actions:
       - action: scene.create
         data:
@@ -165,7 +173,7 @@ automation:
           entity_id: scene.blinds_before_hail
 ```
 
-Three things worth building in:
+A few things worth building in:
 
 - **Let the warning win.** While the alarm is `on`, your other blind automations (sun shading, wind, schedules) should not lower the blinds again — add a condition on the binary sensor to them, or stop them with the first automation and resume them with the second.
 - **Trigger on `on`, not on a status text.** The binary sensor is `on` for a real VKF warning, for a VKF test alarm, for any state the VKF might add in the future, and for a radar alarm. Use the `test_alarm` attribute (or the status sensor) only to word a notification differently — the blinds should move in both cases, that is what the VKF function test checks.
@@ -330,8 +338,9 @@ The integration declares **Gold** on the [Home Assistant integration quality sca
 ## Notes
 
 - **Repairs.** When the VKF service or MeteoSwiss has not answered for three refreshes in a row, the VKF service has not recognised the device three times in a row, or MeteoSwiss has published no hail product for about an hour, a notice appears under **Settings → Repairs**; it disappears on its own with the next successful refresh.
+- **Starting without a connection.** If the source cannot be reached when Home Assistant starts (after a power cut the router is often slower), the entry loads all the same with unavailable entities and keeps polling at its usual interval, so the signal is back with the first answer.
 - **VKF polling.** The service recalculates the hail forecast every five minutes and requires clients to poll every 120 seconds; the integration polls at exactly that interval, and it is not configurable. The service also caps the number of polls per device and day; the 120-second cadence stays within it with room for a few restarts, and if the cap is ever hit the entities go unavailable until the next accepted poll instead of the integration guessing.
-- **MeteoSwiss polling.** The products are published every five minutes, about one to two minutes after their nominal time. The integration checks every five minutes, fetches the newest product that exists (walking back up to four slots) and skips the download when it already has that product. Each product is one file of well under a megabyte for all of Switzerland. MeteoSwiss occasionally pauses publication for hours; the entry still loads during such a gap (also when Home Assistant starts), its values are unavailable, and the alarm resumes with the next product. MeteoSwiss also renames the product files now and then; the integration discovers the current names from the day's catalog entry and remembers them for the next start.
+- **MeteoSwiss polling.** The products are published every five minutes, about one to two minutes after their nominal time. The integration checks every five minutes, fetches the newest product that exists (walking back up to four slots) and skips the download when it already has that product. Each product is one file of well under a megabyte for all of Switzerland. MeteoSwiss occasionally pauses publication for hours; the alarm resumes with the next product. MeteoSwiss also renames the product files now and then; the integration discovers the current names from the day's catalog entry and remembers them for the next start.
 - **MeteoSwiss season.** POH and MESHS are only computed from 1 April to 30 September; outside that window MeteoSwiss publishes empty files, the status sensor shows *off season*, and the alarm stays off. Should hail appear in the data outside the season anyway, the data wins and the alarm fires.
 - **What leaves your instance.** VKF: with every refresh, the device serial (in the URL path) and the interface id (as a query parameter) are sent to `https://meteo.netitservices.com/api/v1/devices/<deviceId>/poll` over HTTPS — nothing else. The serial is the service's only credential: it is stored with your config entry, never written to the log (a failed request is logged with its error type or HTTP status and the service's exception name, not with the URL), and shown only in the form you fill in yourself. MeteoSwiss: the integration downloads files from `https://data.geo.admin.ch/ch.meteoschweiz.ogd-radar-hail/` whose names contain only the product and the time; your coordinates, radius and threshold are used on your own machine and are never sent anywhere. See [SECURITY.md](https://github.com/prusuino/ha_swiss_hail_protection/blob/main/SECURITY.md).
 - **An undocumented VKF state code** (a value other than 0, 1 or 2) is treated as an active warning, following the VKF's advice to read the state as zero / non-zero; the status sensor shows *unknown* for it, and a warning is logged once.

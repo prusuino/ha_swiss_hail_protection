@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.4 — 2026-12-22
+
+- **Fixed: no hail signal for up to ten minutes when Home Assistant started before the internet was back**, after a power cut for example. The entry now loads at once and polls at its usual interval.
+- **Fixed: a radar failure counted as "no hail".** When a radar product holds no data for your radius, the alarm is now *unknown* instead of *off*, so the blinds are not lowered.
+- **Fixed in the blueprint "raise blinds on hail alarm":** the blinds stayed down when the alarm was already on at the start of Home Assistant; a new alarm waited until your own steps of the last one were finished; one failing blind kept the notification from being sent. Steps still waiting are now stopped by the next alarm or all-clear. Import the blueprint again to get the changes (blueprint page → menu → *Re-import blueprint*).
+
 ## 1.8.3 — 2026-12-17
 
 - **Fixed: after a restart during a fault of the VKF service the hail signal could return up to ten minutes late.** When the service denies the device or the daily quota is used up, the entry now loads with unavailable entities and polls every two minutes as usual. Before, Home Assistant retried the setup at growing intervals.

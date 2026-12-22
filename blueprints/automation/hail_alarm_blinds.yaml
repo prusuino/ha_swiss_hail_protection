@@ -13,6 +13,12 @@ blueprint:
     Blinds without position reporting are restored to open or closed.
 
 
+    An alarm that is already on when Home Assistant starts raises the blinds
+    as well. The snapshot does not survive a restart: after a restart during
+    an alarm the blinds stay up at the all-clear, and your all-clear steps
+    still run. If the alarm ends while Home Assistant is down, they do not.
+
+
     Add your own steps for the alarm (a notification, pausing other blind
     automations) and for the all-clear in the two action fields.
   domain: automation
@@ -56,25 +62,37 @@ blueprint:
         boolean:
     alarm_actions:
       name: Additional actions on alarm
-      description: Run after the blinds have been raised – a notification, for example.
+      description: >-
+        Run after the blinds have been raised – a notification, for example.
+        Steps still waiting are stopped by the all-clear or by a new alarm.
       default: []
       selector:
         action:
     cleared_actions:
       name: Additional actions on all-clear
-      description: Run after the blinds have been restored.
+      description: >-
+        Run after the blinds have been restored. Steps still waiting are
+        stopped by a new alarm.
       default: []
       selector:
         action:
 
-mode: queued
-max_exceeded: silent
+# A new alarm must not wait for a run that is still busy with its own steps.
+mode: restart
 
 triggers:
   - trigger: state
     entity_id: !input alarm_sensor
     to: "on"
     id: alarm
+  # An alarm that is already on when the automation gets ready causes no
+  # change to "on".
+  - trigger: homeassistant
+    event: start
+    id: ready
+  - trigger: event
+    event_type: automation_reloaded
+    id: ready
   # No "from": when the source fails during an alarm, the entity comes back
   # from unavailable straight to off. The snapshot tells whether an alarm is open.
   - trigger: state
@@ -90,11 +108,39 @@ variables:
   scene_name: "hail_blinds_{{ this.entity_id.split('.')[1] }}"
   scene_entity: "scene.{{ scene_name }}"
 
+# Checked here and not in the actions: a trigger that has nothing to do must
+# not stop a run in progress.
+conditions:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: alarm
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: ready
+          - condition: state
+            entity_id: !input alarm_sensor
+            state: "on"
+          - condition: template
+            value_template: "{{ states[scene_entity] is none }}"
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: cleared
+          - condition: state
+            entity_id: !input alarm_sensor
+            state: "off"
+          - condition: template
+            value_template: "{{ states[scene_entity] is not none }}"
+
 actions:
   - choose:
       - conditions:
           - condition: trigger
-            id: alarm
+            id:
+              - alarm
+              - ready
         sequence:
           - if:
               # Only snapshot when none is waiting: an alarm that returns
@@ -104,24 +150,26 @@ actions:
                 value_template: "{{ states[scene_entity] is none }}"
             then:
               - action: scene.create
+                continue_on_error: true
                 data:
                   scene_id: "{{ scene_name }}"
                   snapshot_entities: !input covers
+          # A blind that fails must not keep the message from going out.
           - action: cover.open_cover
+            continue_on_error: true
             target:
               entity_id: !input covers
           - sequence: !input alarm_actions
       - conditions:
           - condition: trigger
             id: cleared
-          - condition: template
-            value_template: "{{ states[scene_entity] is not none }}"
         sequence:
           - if:
               - condition: template
                 value_template: "{{ restore }}"
             then:
               - action: scene.turn_on
+                continue_on_error: true
                 target:
                   entity_id: "{{ scene_entity }}"
           - action: scene.delete

@@ -68,7 +68,7 @@ class HailData:
     fields belong to one source and stay None for the other.
     """
 
-    alarm: bool  # the signal to act on: raise the blinds
+    alarm: bool | None  # the signal to act on: raise the blinds; None = no data
     status: str | None  # no_hail / hail / test_alarm / off_season, None = unknown
     test_alarm: bool = False
     # VKF
@@ -96,24 +96,6 @@ def parse_state_code(state_code: int) -> HailData:
         test_alarm=state_code == STATE_CODE_TEST_ALARM,
         state_code=state_code,
     )
-
-
-class MeteoSwissNoCurrentData(UpdateFailed):
-    """MeteoSwiss has published no hail product for the recent slots.
-
-    A property of the source (publication gaps happen), not of this instance:
-    the setup goes ahead and the entities stay unavailable until a product
-    appears, instead of the entry failing to set up.
-    """
-
-
-class VkfRefusedError(UpdateFailed):
-    """The VKF service answered, but refused the poll (device denied or quota used up).
-
-    Like a gap at MeteoSwiss this does not fail the setup: Home Assistant
-    would space its retries up to ten minutes apart, and a hail warning must
-    come back with the next regular poll.
-    """
 
 
 class HailCoordinator(DataUpdateCoordinator[HailData]):
@@ -182,14 +164,14 @@ class VkfCoordinator(HailCoordinator):
         except HailApiDeviceNotFoundError as err:
             # Not ConfigEntryAuthFailed: that would end the polling for good.
             self._device_denied()
-            raise VkfRefusedError(
+            raise UpdateFailed(
                 "The VKF service does not recognise the configured device serial",
                 translation_domain=DOMAIN,
                 translation_key="device_not_recognised",
             ) from err
         except HailApiTooManyPollsError as err:
             self.issues.failure("unreachable", {"host": "meteo.netitservices.com"})
-            raise VkfRefusedError(
+            raise UpdateFailed(
                 "VKF hail-warning service refused the poll: daily quota exhausted",
                 translation_domain=DOMAIN,
                 translation_key="vkf_quota_exhausted",
@@ -261,7 +243,9 @@ async def async_fetch_latest_products(
 
 
 def _status_for(evaluation: meteoswiss.RadarEvaluation, slot: datetime, threshold: float) -> HailData:
-    alarm = evaluation.poh_max is not None and evaluation.poh_max >= threshold
+    # Without any data within the radius nobody knows whether it hails: neither
+    # an alarm nor the all-clear.
+    alarm = None if evaluation.poh_max is None else evaluation.poh_max >= threshold
     if evaluation.poh_max is None:
         status = None  # no data within the radius
     elif alarm:
@@ -339,7 +323,7 @@ class MeteoSwissCoordinator(HailCoordinator):
             # Publication gaps happen; a notice only after about an hour of them.
             self.issues.clear("unreachable")
             self.issues.failure("no_products", {"host": "data.geo.admin.ch"}, after=12)
-            raise MeteoSwissNoCurrentData(
+            raise UpdateFailed(
                 f"MeteoSwiss hail radar data unavailable: {err}",
                 translation_domain=DOMAIN,
                 translation_key="radar_no_products",

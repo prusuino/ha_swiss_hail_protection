@@ -30,7 +30,12 @@ rules:
     status: done
     comment: The entry's coordinator is entry.runtime_data.
   test-before-configure: done
-  test-before-setup: done
+  test-before-setup:
+    status: done
+    comment: >-
+      The first refresh runs before the platforms are set up. When the source
+      does not deliver, the entry still loads with unavailable entities, so that
+      the regular polling brings a hail warning back sooner than setup retries.
   unique-config-entry: done
 
   # Silver

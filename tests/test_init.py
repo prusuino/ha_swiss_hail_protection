@@ -27,7 +27,9 @@ from custom_components.swiss_hail_protection.const import (
 )
 from custom_components.swiss_hail_protection.meteoswiss import (
     MeteoSwissCommunicationError,
+    MeteoSwissDecodeError,
     MeteoSwissNoDataError,
+    RadarEvaluation,
 )
 
 from .common import CALM, COORD, HAIL, SERIAL, SLOT, radar_entry, refresh, setup, state_of, vkf_entry
@@ -184,11 +186,25 @@ async def test_vkf_quota_used_up_at_the_start_does_not_fail_the_setup(
     assert state_of(hass, entry, "alarm", "binary_sensor").state == "off"
 
 
-async def test_vkf_service_down_at_setup_is_retried(hass: HomeAssistant, enable_custom_integrations) -> None:
+async def test_vkf_service_down_at_setup_is_polled_as_usual(
+    hass: HomeAssistant, enable_custom_integrations, freezer
+) -> None:
+    """After a power cut the router may be slower than Home Assistant."""
     entry = vkf_entry(hass)
-    with patch(COORD + "async_poll_state", side_effect=HailApiCommunicationError("timeout")):
+    with patch(COORD + "async_poll_state", side_effect=HailApiCommunicationError("timeout")) as poll:
         await setup(hass, entry)
-    assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert entry.state is ConfigEntryState.LOADED
+        for _ in range(5):
+            freezer.tick(125)
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done(wait_background_tasks=True)
+        assert poll.call_count == 6
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "unavailable"
+        poll.side_effect, poll.return_value = None, 1
+        freezer.tick(125)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
 
 
 async def test_vkf_quota_and_unload_withdraws_the_notice(hass: HomeAssistant, enable_custom_integrations) -> None:
@@ -288,12 +304,36 @@ async def test_radar_publication_gap_at_setup_does_not_fail_it(hass: HomeAssista
     assert state_of(hass, entry, "radar_time").state == SLOT.isoformat()
 
 
-async def test_radar_service_down_at_setup_is_retried(hass: HomeAssistant, enable_custom_integrations) -> None:
+async def test_radar_failure_at_setup_does_not_fail_it(hass: HomeAssistant, enable_custom_integrations) -> None:
     entry = radar_entry(hass)
     fetch, evaluate = _radar(side_effect=MeteoSwissCommunicationError("timeout"))
-    with fetch, evaluate:
+    with fetch as fetched, evaluate as evaluated:
         await setup(hass, entry)
-    assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert entry.state is ConfigEntryState.LOADED
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "unavailable"
+        fetched.side_effect, fetched.return_value = None, (SLOT, b"poh", b"meshs")
+        evaluated.side_effect = MeteoSwissDecodeError("truncated")
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        evaluated.side_effect = None
+        await refresh(hass, entry)
+    assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
+
+
+async def test_radar_without_data_in_the_radius_is_no_all_clear(hass: HomeAssistant, enable_custom_integrations) -> None:
+    entry = radar_entry(hass)
+    fetch, evaluate = _radar()
+    with fetch, evaluate as evaluated:
+        await setup(hass, entry)
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
+        evaluated.return_value = RadarEvaluation(None, None, None, 0, None, False)
+        await refresh(hass, entry)
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "unknown"
+        assert state_of(hass, entry, "status").state == "unknown"
+        evaluated.return_value = CALM
+        await refresh(hass, entry)
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "off"
 
 
 async def test_entity_names_carry_the_device_name(hass: HomeAssistant, enable_custom_integrations) -> None:
@@ -406,17 +446,6 @@ async def test_radar_failures_carry_a_translated_message(hass: HomeAssistant, en
         error = entry.runtime_data.last_exception
         assert _translation(error) == (DOMAIN, "radar_unavailable", {"error": "HTTP 500"})
         assert str(error) == "MeteoSwiss hail radar data unavailable: HTTP 500"
-
-
-async def test_failed_radar_setup_says_why_in_the_users_language(hass: HomeAssistant, enable_custom_integrations) -> None:
-    entry = radar_entry(hass)
-    fetch, evaluate = _radar(side_effect=MeteoSwissCommunicationError("timeout"))
-    with fetch, evaluate:
-        await setup(hass, entry)
-    assert entry.state is ConfigEntryState.SETUP_RETRY
-    assert entry.reason == "MeteoSwiss hail radar data unavailable: timeout"
-    assert entry.error_reason_translation_key == "radar_unavailable"
-    assert entry.error_reason_translation_placeholders == {"error": "timeout"}
 
 
 async def test_unexpected_failure_at_radar_setup_is_retried(hass: HomeAssistant, enable_custom_integrations) -> None:
