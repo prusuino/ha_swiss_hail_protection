@@ -194,7 +194,7 @@ def _decode(data: bytes) -> np.ndarray[Any, np.dtype[np.float64]]:
         h5 = pyfive.File(io.BytesIO(data))
         dataset = h5["/dataset1/data1/data"]
         what = dict(h5["/dataset1/data1/what"].attrs)
-        values = np.asarray(dataset[...], dtype=float)
+        values: np.ndarray[Any, np.dtype[np.float64]] = np.asarray(dataset[...], dtype=float)
     except Exception as err:  # noqa: BLE001 - any decode failure is reported the same way
         raise MeteoSwissDecodeError(f"{type(err).__name__}: {err}") from err
     if values.shape != (GRID_ROWS, GRID_COLS):
