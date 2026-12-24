@@ -25,7 +25,7 @@ try:
     from homeassistant.helpers.automation import DomainSpec
     from homeassistant.helpers.condition import Condition, make_entity_state_condition
 except ImportError:  # Home Assistant before 2026.11: no condition platform API
-    CONDITIONS: dict = {}
+    CONDITIONS: dict[str, type[Condition]] = {}
 else:
     ALARM_DOMAIN_SPECS = {
         BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.SAFETY),
@@ -41,24 +41,24 @@ else:
             and entry.platform == DOMAIN
         }
 
-    class _IsAlarmActive(make_entity_state_condition(ALARM_DOMAIN_SPECS, STATE_ON)):
+    class _IsAlarmActive(make_entity_state_condition(ALARM_DOMAIN_SPECS, STATE_ON)):  # type: ignore[misc]
         """The alarm entity is on."""
 
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities))
 
-    class _IsAlarmInactive(make_entity_state_condition(ALARM_DOMAIN_SPECS, STATE_OFF)):
+    class _IsAlarmInactive(make_entity_state_condition(ALARM_DOMAIN_SPECS, STATE_OFF)):  # type: ignore[misc]
         """The alarm entity is off."""
 
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities))
 
-    CONDITIONS: dict[str, type[Condition]] = {
+    CONDITIONS = {
         "is_alarm_active": _IsAlarmActive,
         "is_alarm_inactive": _IsAlarmInactive,
     }
 
 
-async def async_get_conditions(hass: HomeAssistant) -> dict:
+async def async_get_conditions(hass: HomeAssistant) -> dict[str, type[Condition]]:
     """Return the conditions of this integration."""
     return CONDITIONS

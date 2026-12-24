@@ -12,22 +12,27 @@ keeps working, the editor just does not list them.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from homeassistant.components.binary_sensor import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN, SensorDeviceClass
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, STATUS_TEST_ALARM
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.trigger import EntityTargetStateTriggerBase, NotTriggeredReasonReporter, TriggerConfig
 
 try:
     from homeassistant.helpers.automation import DomainSpec
     from homeassistant.helpers.trigger import Trigger, make_entity_target_state_trigger
 except ImportError:  # Home Assistant before 2026.10: no trigger platform API
-    TRIGGERS: dict = {}
+    TRIGGERS: dict[str, type[Trigger]] = {}
 else:
     ALARM_DOMAIN_SPECS = {
         BINARY_SENSOR_DOMAIN: DomainSpec(device_class=BinarySensorDeviceClass.SAFETY),
@@ -48,7 +53,14 @@ else:
 
     _GAP = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 
-    class _AcrossGaps:
+    # Mixed into the core's target-state triggers; the type checker sees
+    # their base here, at run time it is a plain class.
+    if TYPE_CHECKING:
+        _TargetStateBase = EntityTargetStateTriggerBase
+    else:
+        _TargetStateBase = object
+
+    class _AcrossGaps(_TargetStateBase):
         """Lets a target-state trigger see a change that follows a gap.
 
         The core skips every change out of "unavailable" or "unknown". While
@@ -67,7 +79,7 @@ else:
         _excluded_from_states = frozenset()
         _fire_without_history = False
 
-        def __init__(self, hass: HomeAssistant, config) -> None:
+        def __init__(self, hass: HomeAssistant, config: TriggerConfig) -> None:
             super().__init__(hass, config)
             self._last_state: dict[str, str] = {}
             self._previous_state: dict[str, str | None] = {}
@@ -82,20 +94,22 @@ else:
                     self._last_state[entity_id] = state.state
             return kept
 
-        def is_valid_state(self, state, report_not_triggered) -> bool:
+        def is_valid_state(self, state: State, report_not_triggered: NotTriggeredReasonReporter) -> bool:
             self._previous_state[state.entity_id] = self._last_state.get(state.entity_id)
             self._last_state[state.entity_id] = state.state
-            return super().is_valid_state(state, report_not_triggered)
+            result: bool = super().is_valid_state(state, report_not_triggered)
+            return result
 
-        def is_valid_transition(self, from_state, to_state) -> bool:
+        def is_valid_transition(self, from_state: State, to_state: State) -> bool:
             if from_state.state not in _GAP:
-                return super().is_valid_transition(from_state, to_state)
+                result: bool = super().is_valid_transition(from_state, to_state)
+                return result
             before = self._previous_state.get(to_state.entity_id)
             if before is None:
                 return self._fire_without_history
             return before not in self._to_states
 
-    class _AlarmStarted(_AcrossGaps, make_entity_target_state_trigger(ALARM_DOMAIN_SPECS, STATE_ON)):
+    class _AlarmStarted(_AcrossGaps, make_entity_target_state_trigger(ALARM_DOMAIN_SPECS, STATE_ON)):  # type: ignore[misc]
         """The alarm entity switches to on (real warning or test alarm).
 
         After an outage it fires unless the alarm was already on before it;
@@ -107,7 +121,7 @@ else:
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities))
 
-    class _AlarmCleared(_AcrossGaps, make_entity_target_state_trigger(ALARM_DOMAIN_SPECS, STATE_OFF)):
+    class _AlarmCleared(_AcrossGaps, make_entity_target_state_trigger(ALARM_DOMAIN_SPECS, STATE_OFF)):  # type: ignore[misc]
         """The alarm entity switches to off; after an outage only when it was on
         before it."""
 
@@ -115,20 +129,20 @@ else:
             return _own_entities(self._hass, super().entity_filter(entities))
 
     class _TestAlarmStarted(
-        _AcrossGaps, make_entity_target_state_trigger(STATUS_DOMAIN_SPECS, STATUS_TEST_ALARM)
+        _AcrossGaps, make_entity_target_state_trigger(STATUS_DOMAIN_SPECS, STATUS_TEST_ALARM)  # type: ignore[misc]
     ):
         """The status entity switches to test_alarm (VKF function test)."""
 
         def entity_filter(self, entities: set[str]) -> set[str]:
             return _own_entities(self._hass, super().entity_filter(entities))
 
-    TRIGGERS: dict[str, type[Trigger]] = {
+    TRIGGERS = {
         "alarm_started": _AlarmStarted,
         "alarm_cleared": _AlarmCleared,
         "test_alarm_started": _TestAlarmStarted,
     }
 
 
-async def async_get_triggers(hass: HomeAssistant) -> dict:
+async def async_get_triggers(hass: HomeAssistant) -> dict[str, type[Trigger]]:
     """Return the triggers of this integration."""
     return TRIGGERS

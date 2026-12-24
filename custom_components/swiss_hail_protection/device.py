@@ -1,6 +1,9 @@
 """Shared device info and entity-id helpers for all platforms."""
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -24,7 +27,8 @@ METEOSWISS_CONFIGURATION_URL = (
 
 
 def entry_source(entry: ConfigEntry) -> str:
-    return entry.data.get(CONF_SOURCE, SOURCE_VKF)
+    result: str = entry.data.get(CONF_SOURCE, SOURCE_VKF)
+    return result
 
 
 def entry_suffix(entry: ConfigEntry) -> str:
@@ -42,6 +46,8 @@ def entry_suffix(entry: ConfigEntry) -> str:
 
 def display_radius(radius: float | int | None) -> str:
     """The radius without a trailing .0 (the form stores it as a float)."""
+    if radius is None:
+        return str(radius)
     try:
         value = float(radius)
     except (TypeError, ValueError):
@@ -57,7 +63,7 @@ def attribution(entry: ConfigEntry) -> str:
     )
 
 
-def entry_title(hass: HomeAssistant, source: str, data: dict) -> str:
+def entry_title(hass: HomeAssistant, source: str, data: Mapping[str, Any]) -> str:
     if source == SOURCE_METEOSWISS:
         return t(
             "meteoswiss_device_name", hass, radius=display_radius(data.get(CONF_RADIUS_KM))

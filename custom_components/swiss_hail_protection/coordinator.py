@@ -57,7 +57,8 @@ _LOGGER = logging.getLogger(__name__)
 
 def entry_source(entry: ConfigEntry) -> str:
     """The entry's source; entries created before 1.1.0 are VKF entries."""
-    return entry.data.get(CONF_SOURCE, SOURCE_VKF)
+    result: str = entry.data.get(CONF_SOURCE, SOURCE_VKF)
+    return result
 
 
 @dataclass(frozen=True)

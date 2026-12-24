@@ -1,6 +1,8 @@
 """Alarm binary sensor: on while the configured source signals hail."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
@@ -57,7 +59,7 @@ class HailAlarmBinarySensor(CoordinatorEntity[HailCoordinator], BinarySensorEnti
         return data.alarm if data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         if not data:
             return {}

@@ -6,6 +6,8 @@ looked up here, keyed by hass.config.language, with English as the fallback.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.core import HomeAssistant
 
 SUPPORTED_LANGUAGES = ("de", "en", "fr", "it")
@@ -55,7 +57,7 @@ def _language(hass: HomeAssistant) -> str:
     return lang if lang in SUPPORTED_LANGUAGES else "en"
 
 
-def t(key: str, hass: HomeAssistant, **kwargs) -> str:
+def t(key: str, hass: HomeAssistant, **kwargs: Any) -> str:
     """Translate key into the Home Assistant language; English if missing."""
     entry = STRINGS.get(key, {})
     text = entry.get(_language(hass)) or entry.get("en") or key

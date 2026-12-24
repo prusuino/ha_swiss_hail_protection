@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.5 — 2026-12-24
+
+- **Quality scale: Platinum.** The whole code is typed and checked by mypy in strict mode on every push (the last open rule, `strict-typing`). Nothing changes in what the integration does: entities, ids, attributes and settings are as before.
+
 ## 1.8.4 — 2026-12-22
 
 - **Fixed: no hail signal for up to ten minutes when Home Assistant started before the internet was back**, after a power cut for example. The entry now loads at once and polls at its usual interval.

@@ -85,4 +85,5 @@ async def async_poll_state(
 
     if not isinstance(payload, dict) or not isinstance(payload.get("currentState"), int):
         raise HailApiError("unexpected response: currentState missing")
-    return payload["currentState"]
+    result: int = payload["currentState"]
+    return result

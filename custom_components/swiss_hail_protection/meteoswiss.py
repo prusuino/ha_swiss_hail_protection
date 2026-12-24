@@ -15,6 +15,7 @@ import io
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
@@ -33,6 +34,9 @@ from .const import (
     METEOSWISS_REQUEST_TIMEOUT_SECONDS,
     METEOSWISS_STAC_ITEMS_URL,
 )
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 class MeteoSwissError(Exception):
@@ -139,7 +143,7 @@ async def async_discover_suffixes(
     the day's first product, so right after midnight UTC (or when nothing was
     published yet today) the previous day's item is consulted instead.
     """
-    item: dict | None = None
+    item: dict[str, Any] | None = None
     for candidate in (day, day - timedelta(days=1)):
         url = f"{METEOSWISS_STAC_ITEMS_URL}/{candidate:%Y%m%d}-ch"
         try:
@@ -181,10 +185,10 @@ class RadarEvaluation:
     home_covered: bool  # the location's cell carries data (not nodata)
 
 
-def _decode(data: bytes):
+def _decode(data: bytes) -> np.ndarray[Any, np.dtype[np.float64]]:
     """Decode a product file to a float array in physical units (NaN = nodata)."""
     import numpy as np  # noqa: PLC0415 - heavy import, executor only
-    import pyfive  # noqa: PLC0415
+    import pyfive  # type: ignore[import-untyped]  # noqa: PLC0415
 
     try:
         h5 = pyfive.File(io.BytesIO(data))
@@ -211,7 +215,7 @@ def _decode(data: bytes):
 
 
 def evaluate(
-    poh_bytes: bytes,
+    poh_bytes: bytes | None,
     meshs_bytes: bytes | None,
     col: float,
     row: float,
@@ -221,6 +225,8 @@ def evaluate(
     """Blocking: decode the files and evaluate them around (col, row)."""
     import numpy as np  # noqa: PLC0415
 
+    if poh_bytes is None:
+        raise MeteoSwissDecodeError("no POH file")
     poh = _decode(poh_bytes)
     meshs = _decode(meshs_bytes) if meshs_bytes is not None else None
 
@@ -229,7 +235,7 @@ def evaluate(
     distance = np.hypot(cols - col, rows - row)  # km, one cell = 1 km
     within = distance <= radius_km
 
-    def nanmax_within(values) -> float | None:
+    def nanmax_within(values: Any) -> float | None:
         selected = values[within]
         selected = selected[np.isfinite(selected)]
         return float(selected.max()) if selected.size else None

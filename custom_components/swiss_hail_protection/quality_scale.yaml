@@ -98,6 +98,10 @@ rules:
     comment: One device per entry.
 
   # Platinum
-  async-dependency: done
+  async-dependency:
+    status: done
+    comment: The only requirement, pyfive, decodes a file already in memory and does no I/O; it runs in the executor. Everything that uses the network is aiohttp.
   inject-websession: done
-  strict-typing: todo
+  strict-typing:
+    status: done
+    comment: mypy in strict mode over the whole integration on every push (the Types workflow).
