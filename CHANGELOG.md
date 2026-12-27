@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.0 — 2026-12-27
 
 - **Fixed: the all-clear of the blinds blueprint was missed when the alarm ended while Home Assistant was down.** Your all-clear actions, a notification for example, now run after the start and the hold time. The blinds themselves stay up in that case, as before: their stored positions do not survive a restart. The same goes for an all-clear whose hold time was cut short by reloading the automations; there the positions are still known and restored.
 - The alarm sensor has two new attributes, `last_alarm` and `last_alarm_ended`, which survive a restart. An end that came while Home Assistant was down is the moment the source was first read again.
