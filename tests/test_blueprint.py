@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from homeassistant.components import automation
 from homeassistant.components.blueprint import models
-from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from homeassistant.util import yaml as yaml_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service, mock_restore_cache
 
 FILE = Path(__file__).parent.parent / "blueprints" / "automation" / "hail_alarm_blinds.yaml"
 ALARM = "binary_sensor.hail"
@@ -213,3 +214,95 @@ async def test_failing_blind_does_not_suppress_the_message(hass: HomeAssistant, 
     await _state(hass, "off", freezer, 16)
     assert len(calls["cleared"]) == 1
     assert hass.states.get("scene.hail_blinds_hail") is None
+
+
+# The all-clear that came while Home Assistant was down: the sensor tells when
+# the last alarm began and ended, the automation remembers its last run.
+BEGAN = datetime(2026, 7, 1, 15, 0, tzinfo=UTC)
+ENDED = BEGAN + timedelta(minutes=50)  # the first reading after the restart
+
+
+async def _settle() -> None:
+    """Let everything run that can. async_block_till_done would wait for the
+    end of a run that is in its delay, and the clock stands still."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
+async def _restart(hass: HomeAssistant, last_run: datetime | None, times: dict) -> dict[str, list]:
+    """Home Assistant starts at ENDED, with what it remembers of before."""
+    hass.set_state(CoreState.not_running)
+    attributes = {"last_triggered": last_run.isoformat() if last_run else None}
+    mock_restore_cache(hass, [State("automation.hail", "on", attributes)])
+    await _house(hass, "off")
+    hass.states.async_set(ALARM, "off", times)
+    calls = _services(hass)
+    await _automation(hass)
+    await hass.async_start()
+    await _settle()
+    return calls
+
+
+async def _pass(hass: HomeAssistant, freezer, minutes: int) -> None:
+    freezer.tick(timedelta(minutes=minutes))
+    async_fire_time_changed(hass)
+    await _settle()
+
+
+async def test_an_alarm_that_ended_while_home_assistant_was_down(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(ENDED + timedelta(seconds=20))
+    times = {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": ENDED.isoformat()}
+    calls = await _restart(hass, BEGAN + timedelta(seconds=1), times)
+    assert _counts(calls) == (0, 0, 0, 0)  # the hold time counts here as well
+    await _pass(hass, freezer, 16)
+    assert _counts(calls) == (0, 0, 0, 1)  # the snapshot is gone: the blinds stay, the message goes out
+    # and only once
+    hass.bus.async_fire("automation_reloaded")
+    await _settle()
+    await _pass(hass, freezer, 60)
+    assert _counts(calls) == (0, 0, 0, 1)
+
+
+async def test_hail_again_during_the_hold_time_after_a_start(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(ENDED + timedelta(seconds=20))
+    times = {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": ENDED.isoformat()}
+    calls = await _restart(hass, BEGAN + timedelta(seconds=1), times)
+    hass.states.async_set(ALARM, "on", {"last_alarm": dt_util.utcnow().isoformat(), "last_alarm_ended": None})
+    await _settle()
+    await _pass(hass, freezer, 30)
+    assert _counts(calls) == (1, 0, 1, 0)
+
+
+@pytest.mark.parametrize(
+    ("last_run", "times"),
+    [
+        (BEGAN, {}),  # an older version of the integration
+        (BEGAN + timedelta(minutes=66), {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": ENDED.isoformat()}),  # cleared already
+        (None, {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": ENDED.isoformat()}),  # the automation is new
+        (BEGAN - timedelta(days=30), {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": ENDED.isoformat()}),  # it was off then
+    ],
+)
+async def test_a_start_without_an_alarm_to_clear(hass: HomeAssistant, freezer, last_run, times) -> None:
+    freezer.move_to(BEGAN + timedelta(hours=5))
+    calls = await _restart(hass, last_run, times)
+    await _pass(hass, freezer, 60)
+    assert _counts(calls) == (0, 0, 0, 0)
+
+
+async def test_a_reload_of_the_automations_during_the_hold_time(hass: HomeAssistant, calls, freezer) -> None:
+    """The reload takes the running hold time with it: it starts again, and the positions are still known."""
+    freezer.move_to(BEGAN)
+    hass.states.async_set(ALARM, "on", {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": None})
+    await hass.async_block_till_done()
+    hass.states.async_set(BLIND, "open", {"current_position": 100})
+    freezer.move_to(ENDED)
+    hass.states.async_set(ALARM, "off", {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": ENDED.isoformat()})
+    await _settle()
+    await _pass(hass, freezer, 5)
+    hass.bus.async_fire("automation_reloaded")
+    await _settle()
+    assert _counts(calls) == (1, 0, 1, 0)
+    await _pass(hass, freezer, 16)
+    assert _counts(calls) == (1, 1, 1, 1)
+    assert calls["back"][0].data["position"] == 40
+

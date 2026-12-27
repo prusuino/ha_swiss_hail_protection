@@ -469,3 +469,35 @@ def test_every_error_message_exists_in_all_languages() -> None:
         texts = json.loads(path.read_text(encoding="utf-8"))
         assert set(texts["exceptions"]) == used, path.name
         assert all(text["message"] for text in texts["exceptions"].values()), path.name
+
+
+async def test_the_last_alarm_is_remembered_over_a_restart(hass: HomeAssistant, enable_custom_integrations, freezer) -> None:
+    """Its beginning, and as its end the first reading without hail, also when that comes after a restart."""
+    def times() -> tuple:
+        attributes = state_of(hass, entry, "alarm", "binary_sensor").attributes
+        return attributes["last_alarm"], attributes["last_alarm_ended"]
+
+    entry = vkf_entry(hass)
+    with patch(COORD + "async_poll_state", return_value=0) as poll:
+        await setup(hass, entry)
+        assert times() == (None, None)
+        poll.return_value = 1
+        freezer.tick(60)
+        await refresh(hass, entry)
+        began, ended = times()
+        assert began is not None and ended is None
+        poll.side_effect = TimeoutError()  # an outage is no all-clear, and a restart during it forgets nothing
+        await refresh(hass, entry)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        poll.side_effect, poll.return_value = None, 0
+        freezer.tick(3600)
+        await setup(hass, entry)
+        assert times()[0] == began and times()[1] > began
+        ended = times()[1]
+        freezer.tick(60)
+        await refresh(hass, entry)
+        assert times() == (began, ended)
+        poll.return_value = 2
+        await refresh(hass, entry)
+        assert times()[0] > ended and times()[1] is None
+

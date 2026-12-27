@@ -101,7 +101,7 @@ What it does:
 - **Alarm over for the hold time** (default 15 minutes): restores the positions from the snapshot and deletes it, then runs your additional all-clear actions. The hold time keeps the blinds from going up and down when a radar cell dips below the threshold for one five-minute product.
 - An alarm that returns while the blinds are still up does not overwrite the snapshot, so the original positions survive. Covers without position reporting are restored to open or closed.
 - When the source fails during an alarm, the blinds stay up until it delivers again and has reported no hail for the hold time.
-- An alarm that is already on when Home Assistant starts raises the blinds as well. The snapshot does not survive a restart, though: after a restart during an alarm the blinds stay up at the all-clear, and your all-clear actions still run. If the alarm ends while Home Assistant is down, they do not run.
+- An alarm that is already on when Home Assistant starts raises the blinds as well. The snapshot does not survive a restart, though: after a restart during an alarm the blinds stay up at the all-clear, and your all-clear actions still run. They also run when the alarm ends while Home Assistant is down: the alarm sensor remembers when the last alarm began and ended (attributes `last_alarm` and `last_alarm_ended`), and the hold time starts with Home Assistant.
 - A new alarm raises the blinds at once, even while your own actions of the last alarm or all-clear are still waiting for something; those are stopped. A blind that reports an error does not keep your own actions (the notification) from running.
 
 Set *Restore the blinds afterwards* to off if you prefer to lower them yourself.

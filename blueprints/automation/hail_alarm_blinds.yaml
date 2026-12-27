@@ -16,7 +16,8 @@ blueprint:
     An alarm that is already on when Home Assistant starts raises the blinds
     as well. The snapshot does not survive a restart: after a restart during
     an alarm the blinds stay up at the all-clear, and your all-clear steps
-    still run. If the alarm ends while Home Assistant is down, they do not.
+    still run, also when the alarm ends while Home Assistant is down (this
+    needs version 1.9.0 of the integration).
 
 
     Add your own steps for the alarm (a notification, pausing other blind
@@ -86,7 +87,7 @@ triggers:
     to: "on"
     id: alarm
   # An alarm that is already on when the automation gets ready causes no
-  # change to "on".
+  # change to "on", and one that ended before that none to "off".
   - trigger: homeassistant
     event: start
     id: ready
@@ -107,6 +108,19 @@ variables:
   # not overwrite each other's positions.
   scene_name: "hail_blinds_{{ this.entity_id.split('.')[1] }}"
   scene_entity: "scene.{{ scene_name }}"
+  hold_time: !input hold_time
+  hail_alarm: !input alarm_sensor
+  # The last run was during an alarm that is over: its all-clear is still
+  # to come. The sensor remembers both moments over a restart, as this
+  # automation does its last run. A minute of grace: the run comes a moment
+  # after the alarm began.
+  clear_pending: >-
+    {% set began = as_datetime(state_attr(hail_alarm, 'last_alarm'), none) %}
+    {% set ended = as_datetime(state_attr(hail_alarm, 'last_alarm_ended'), none) %}
+    {% set last_run = this.attributes.last_triggered %}
+    {% set last_run = as_datetime(last_run, none) if last_run is string else last_run %}
+    {{ began is not none and ended is not none and last_run is not none
+       and began - timedelta(minutes=1) <= last_run <= ended }}
 
 # Checked here and not in the actions: a trigger that has nothing to do must
 # not stop a run in progress.
@@ -132,7 +146,16 @@ conditions:
             entity_id: !input alarm_sensor
             state: "off"
           - condition: template
-            value_template: "{{ states[scene_entity] is not none }}"
+            value_template: "{{ states[scene_entity] is not none or clear_pending }}"
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: ready
+          - condition: state
+            entity_id: !input alarm_sensor
+            state: "off"
+          - condition: template
+            value_template: "{{ clear_pending }}"
 
 actions:
   - choose:
@@ -141,6 +164,9 @@ actions:
             id:
               - alarm
               - ready
+          - condition: state
+            entity_id: !input alarm_sensor
+            state: "on"
         sequence:
           - if:
               # Only snapshot when none is waiting: an alarm that returns
@@ -162,17 +188,32 @@ actions:
           - sequence: !input alarm_actions
       - conditions:
           - condition: trigger
-            id: cleared
+            id:
+              - cleared
+              - ready
         sequence:
+          # Nothing has waited yet when the all-clear came before the start.
+          - if:
+              - condition: trigger
+                id: ready
+            then:
+              - delay: "{{ hold_time }}"
+              - condition: state
+                entity_id: !input alarm_sensor
+                state: "off"
           - if:
               - condition: template
-                value_template: "{{ restore }}"
+                value_template: "{{ restore and states[scene_entity] is not none }}"
             then:
               - action: scene.turn_on
                 continue_on_error: true
                 target:
                   entity_id: "{{ scene_entity }}"
-          - action: scene.delete
-            target:
-              entity_id: "{{ scene_entity }}"
+          - if:
+              - condition: template
+                value_template: "{{ states[scene_entity] is not none }}"
+            then:
+              - action: scene.delete
+                target:
+                  entity_id: "{{ scene_entity }}"
           - sequence: !input cleared_actions
