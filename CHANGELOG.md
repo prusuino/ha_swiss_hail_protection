@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.10.0 — 2026-12-31
 
 - **The blinds blueprint tells you when a blind is not up.** Some minutes after the alarm it looks at the blinds and runs steps of your own, a notification for example, when one is still down, stuck half-way or not reachable. The names are in the variable `blinds_not_up`. Without steps of your own nothing changes. To get it, import the blueprint again (**Settings → Automations & scenes → Blueprints**, three-dot menu, **Re-import blueprint**).
+- The logo now comes in the two sizes Home Assistant expects.
 
 ## 1.9.0 — 2026-12-27
 
