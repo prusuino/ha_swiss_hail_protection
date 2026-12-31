@@ -21,6 +21,13 @@ ALARM = "binary_sensor.hail"
 BLIND = "cover.living_room"
 
 
+async def _settle() -> None:
+    """Let everything run that can. async_block_till_done would wait for the
+    end of a run that is in its delay, and the clock stands still."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
 def _services(hass: HomeAssistant) -> dict[str, list]:
     return {
         "up": async_mock_service(hass, "cover", "open_cover"),
@@ -72,11 +79,11 @@ async def calls(hass: HomeAssistant, request) -> dict[str, list]:
 
 async def _state(hass: HomeAssistant, state: str, freezer, minutes: int = 0) -> None:
     hass.states.async_set(ALARM, state)
-    await hass.async_block_till_done()
+    await _settle()
     if minutes:
         freezer.tick(timedelta(minutes=minutes))
         async_fire_time_changed(hass)
-        await hass.async_block_till_done()
+        await _settle()
 
 
 def _counts(calls: dict[str, list]) -> tuple[int, ...]:
@@ -128,7 +135,7 @@ async def test_alarm_already_on_when_home_assistant_starts(
     await _automation(hass)
     assert _counts(calls) == (0, 0, 0, 0)
     await hass.async_start()
-    await hass.async_block_till_done()
+    await _settle()
     assert _counts(calls) == (raised, 0, raised, 0)
     hass.states.async_set(BLIND, "open", {"current_position": 100})
     await _state(hass, "off", freezer, 16)
@@ -138,7 +145,7 @@ async def test_alarm_already_on_when_home_assistant_starts(
 async def test_reloading_the_automations(hass: HomeAssistant, calls, freezer) -> None:
     async def reloaded() -> None:
         hass.bus.async_fire("automation_reloaded")
-        await hass.async_block_till_done()
+        await _settle()
 
     await _state(hass, "off", freezer)
     await reloaded()
@@ -154,7 +161,7 @@ async def test_automation_created_during_an_alarm(hass: HomeAssistant) -> None:
     await _automation(hass)
     assert _counts(calls) == (0, 0, 0, 0)
     hass.bus.async_fire("automation_reloaded")
-    await hass.async_block_till_done()
+    await _settle()
     assert _counts(calls) == (1, 0, 1, 0)
 
 
@@ -174,10 +181,6 @@ async def test_new_alarm_does_not_wait_for_an_unfinished_run(hass: HomeAssistant
         waiting.set()
         await asyncio.Event().wait()  # an answer that never comes
 
-    async def settle() -> None:  # async_block_till_done would wait for the run as well
-        for _ in range(50):
-            await asyncio.sleep(0)
-
     hass.services.async_register("test", "wait", wait)
     await _automation(hass, cleared_actions=[{"action": "test.wait"}, {"action": "test.cleared"}])
     await _state(hass, "on", freezer)
@@ -185,17 +188,17 @@ async def test_new_alarm_does_not_wait_for_an_unfinished_run(hass: HomeAssistant
     hass.states.async_set(ALARM, "off")
     freezer.tick(timedelta(minutes=16))
     async_fire_time_changed(hass)
-    await settle()
+    await _settle()
     assert waiting.is_set() and _counts(calls) == (1, 1, 1, 0)
     # a trigger with nothing to do leaves the running steps alone
     hass.bus.async_fire("automation_reloaded")
-    await settle()
+    await _settle()
     assert hass.states.get("automation.hail").attributes["current"] == 1
     hass.states.async_set(ALARM, "on")
-    await settle()
+    await _settle()
     assert _counts(calls) == (2, 1, 2, 0)
-    await hass.async_block_till_done()
-    assert hass.states.get("automation.hail").attributes["current"] == 0  # the old run is gone
+    await _settle()
+    assert hass.states.get("automation.hail").attributes["current"] == 1  # the old run is gone
 
 
 async def test_failing_blind_does_not_suppress_the_message(hass: HomeAssistant, freezer) -> None:
@@ -220,13 +223,6 @@ async def test_failing_blind_does_not_suppress_the_message(hass: HomeAssistant, 
 # the last alarm began and ended, the automation remembers its last run.
 BEGAN = datetime(2026, 7, 1, 15, 0, tzinfo=UTC)
 ENDED = BEGAN + timedelta(minutes=50)  # the first reading after the restart
-
-
-async def _settle() -> None:
-    """Let everything run that can. async_block_till_done would wait for the
-    end of a run that is in its delay, and the clock stands still."""
-    for _ in range(50):
-        await asyncio.sleep(0)
 
 
 async def _restart(hass: HomeAssistant, last_run: datetime | None, times: dict) -> dict[str, list]:
@@ -293,7 +289,7 @@ async def test_a_reload_of_the_automations_during_the_hold_time(hass: HomeAssist
     """The reload takes the running hold time with it: it starts again, and the positions are still known."""
     freezer.move_to(BEGAN)
     hass.states.async_set(ALARM, "on", {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": None})
-    await hass.async_block_till_done()
+    await _settle()
     hass.states.async_set(BLIND, "open", {"current_position": 100})
     freezer.move_to(ENDED)
     hass.states.async_set(ALARM, "off", {"last_alarm": BEGAN.isoformat(), "last_alarm_ended": ENDED.isoformat()})
@@ -306,3 +302,73 @@ async def test_a_reload_of_the_automations_during_the_hold_time(hass: HomeAssist
     assert _counts(calls) == (1, 1, 1, 1)
     assert calls["back"][0].data["position"] == 40
 
+
+# --- a blind that is not up ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("state", "attributes", "reported"),
+    [
+        ("open", {"current_position": 100}, False),
+        ("open", {"current_position": 97}, False),  # some never report the full 100
+        ("open", {"current_position": 60}, True),  # stuck half-way
+        ("closed", {"current_position": 0}, True),
+        ("opening", {"current_position": 30}, True),
+        ("closed", {}, True),
+        ("closed", {"assumed_state": True}, False),
+        ("open", {}, False),
+        ("unknown", {}, False),  # does not tell where it is
+        ("unavailable", {}, True),
+    ],
+)
+async def test_a_blind_that_is_not_up(hass: HomeAssistant, freezer, state: str, attributes: dict, reported: bool) -> None:
+    await _house(hass, "off")
+    calls = _services(hass)
+    said = async_mock_service(hass, "test", "not_up")
+    hass.states.async_set("cover.kitchen", "open", {"current_position": 100, "friendly_name": "Kitchen"})
+    await _automation(
+        hass,
+        covers=[BLIND, "cover.kitchen"],
+        not_up_actions=[{"action": "test.not_up", "data": {"message": "Not up: {{ blinds_not_up }}"}}],
+    )
+    await _state(hass, "on", freezer)
+    hass.states.async_set(BLIND, state, {"friendly_name": "Living room", **attributes})
+    assert _counts(calls) == (1, 0, 1, 0)  # the message of the alarm does not wait
+    await _pass(hass, freezer, 2)
+    assert not said  # still time to get up
+    await _pass(hass, freezer, 2)
+    assert [call.data["message"] for call in said] == (["Not up: Living room"] if reported else [])
+    assert hass.states.get("automation.hail").attributes["current"] == 0
+    await _state(hass, "off", freezer, 16)
+    assert calls["cleared"]
+
+
+async def test_the_look_at_the_blinds_does_not_wait_for_the_steps_of_the_alarm(hass: HomeAssistant, freezer) -> None:
+    await _house(hass, "off")
+    calls = _services(hass)
+    said = async_mock_service(hass, "test", "not_up")
+    await _automation(
+        hass,
+        alarm_actions=[{"action": "test.alarm"}, {"delay": {"hours": 1}}, {"action": "test.alarm"}],
+        not_up_actions=[{"action": "test.not_up"}],
+        check_after={"minutes": 5},
+    )
+    await _state(hass, "on", freezer, 4)
+    assert len(calls["alarm"]) == 1 and not said
+    await _pass(hass, freezer, 2)
+    assert len(said) == 1  # it has stayed at 40 %
+    # the all-clear stops what still waits
+    await _state(hass, "off", freezer, 16)
+    await _pass(hass, freezer, 60)
+    assert _counts(calls) == (1, 0, 1, 1) and len(said) == 1  # it never left its place
+
+
+async def test_no_word_about_the_blinds_after_an_early_all_clear(hass: HomeAssistant, freezer) -> None:
+    await _house(hass, "off")
+    said = async_mock_service(hass, "test", "not_up")
+    _services(hass)
+    await _automation(hass, hold_time={"minutes": 1}, not_up_actions=[{"action": "test.not_up"}])
+    await _state(hass, "on", freezer)
+    await _state(hass, "off", freezer, 2)  # restored: being down is right again
+    await _pass(hass, freezer, 10)
+    assert not said

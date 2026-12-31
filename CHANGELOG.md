@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The blinds blueprint tells you when a blind is not up.** Some minutes after the alarm it looks at the blinds and runs steps of your own, a notification for example, when one is still down, stuck half-way or not reachable. The names are in the variable `blinds_not_up`. Without steps of your own nothing changes. To get it, import the blueprint again (**Settings → Automations & scenes → Blueprints**, three-dot menu, **Re-import blueprint**).
+
 ## 1.9.0 — 2026-12-27
 
 - **Fixed: the all-clear of the blinds blueprint was missed when the alarm ended while Home Assistant was down.** Your all-clear actions, a notification for example, now run after the start and the hold time. The blinds themselves stay up in that case, as before: their stored positions do not survive a restart. The same goes for an all-clear whose hold time was cut short by reloading the automations; there the positions are still known and restored.

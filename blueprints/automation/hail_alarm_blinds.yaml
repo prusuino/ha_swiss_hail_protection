@@ -20,6 +20,11 @@ blueprint:
     needs version 1.9.0 of the integration).
 
 
+    A few minutes after the alarm it looks whether the blinds are really up,
+    and runs steps of your own when one is not: a blind that is stuck, or
+    that was not reachable.
+
+
     Add your own steps for the alarm (a notification, pausing other blind
     automations) and for the all-clear in the two action fields.
   domain: automation
@@ -69,6 +74,26 @@ blueprint:
       default: []
       selector:
         action:
+    check_after:
+      name: Look at the blinds after
+      description: >-
+        How long after the alarm the blinds have to be up. Longer than your
+        slowest blind needs.
+      default:
+        minutes: 3
+      selector:
+        duration:
+    not_up_actions:
+      name: Actions when a blind is not up
+      description: >-
+        Run when a blind is not up by then – a notification, for example. The
+        names of these blinds are in the variable blinds_not_up. A blind
+        counts as not up when it reports a position below 95 %, is closed or
+        is unavailable. Blinds that do not tell where they are cannot be
+        checked.
+      default: []
+      selector:
+        action:
     cleared_actions:
       name: Additional actions on all-clear
       description: >-
@@ -110,6 +135,7 @@ variables:
   scene_entity: "scene.{{ scene_name }}"
   hold_time: !input hold_time
   hail_alarm: !input alarm_sensor
+  covers: !input covers
   # The last run was during an alarm that is over: its all-clear is still
   # to come. The sensor remembers both moments over a restart, as this
   # automation does its last run. A minute of grace: the run comes a moment
@@ -185,7 +211,29 @@ actions:
             continue_on_error: true
             target:
               entity_id: !input covers
-          - sequence: !input alarm_actions
+          # Side by side: the look at the blinds must not wait for the steps
+          # of the user, nor the steps for it.
+          - parallel:
+              - sequence: !input alarm_actions
+              - sequence:
+                  - delay: !input check_after
+                  - variables:
+                      # Closed says nothing when Home Assistant only assumes it.
+                      blinds_not_up: >-
+                        {% set down = namespace(names=[]) %}
+                        {% for blind in expand(covers) %}
+                          {% set position = blind.attributes.get('current_position') %}
+                          {% if blind.state == 'unavailable'
+                                or (position is number and position < 95)
+                                or (position is not number and blind.state in ['closed', 'closing']
+                                    and not blind.attributes.get('assumed_state', false)) %}
+                            {% set down.names = down.names + [blind.name] %}
+                          {% endif %}
+                        {% endfor %}
+                        {{ down.names | join(', ') }}
+                  - condition: template
+                    value_template: "{{ blinds_not_up | string | length > 0 }}"
+                  - sequence: !input not_up_actions
       - conditions:
           - condition: trigger
             id:
