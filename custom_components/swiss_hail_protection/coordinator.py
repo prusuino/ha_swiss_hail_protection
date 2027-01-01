@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.data_entry_flow import UnknownFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -30,6 +31,7 @@ from .const import (
     DOMAIN,
     METEOSWISS_MAX_SLOTS_BACK,
     METEOSWISS_MESHS_PREFIX,
+    METEOSWISS_MESHS_RETRY_SECONDS,
     METEOSWISS_MESHS_SUFFIX,
     METEOSWISS_POH_PREFIX,
     METEOSWISS_POH_SUFFIX,
@@ -281,6 +283,71 @@ class MeteoSwissCoordinator(HailCoordinator):
             entry.options.get(OPT_METEOSWISS_MESHS_SUFFIX) or METEOSWISS_MESHS_SUFFIX,
         ]
         self._last_slot: datetime | None = None
+        self._cancel_meshs_retry: CALLBACK_TYPE | None = None
+
+    @callback
+    def _drop_meshs_retry(self) -> None:
+        if self._cancel_meshs_retry is not None:
+            self._cancel_meshs_retry()
+            self._cancel_meshs_retry = None
+
+    @callback
+    def _plan_meshs_retry(self, slot: datetime, poh: bytes) -> None:
+        """The slot's hail-size file was not out yet: ask for it once more, a little later.
+
+        The alarm does not wait for it: it is already shown from the
+        probability file alone.
+        """
+
+        @callback
+        def _due(_now: datetime) -> None:
+            self._cancel_meshs_retry = None
+            self._entry.async_create_background_task(
+                self.hass,
+                self._async_add_hail_size(slot, poh),
+                name=f"{DOMAIN} late hail size",
+            )
+
+        self._drop_meshs_retry()
+        self._cancel_meshs_retry = async_call_later(
+            self.hass, METEOSWISS_MESHS_RETRY_SECONDS, _due
+        )
+
+    async def _async_add_hail_size(self, slot: datetime, poh: bytes) -> None:
+        """Read the hail-size file that was late and add its figure to the slot shown."""
+        data = self._entry.data
+        try:
+            meshs = await meteoswiss.async_download(
+                async_get_clientsession(self.hass),
+                meteoswiss.slot_url(METEOSWISS_MESHS_PREFIX, self._suffixes[1], slot),
+            )
+            if meshs is None:
+                return  # still not there: the next slot brings its own
+            col, row = meteoswiss.grid_position(data[CONF_LATITUDE], data[CONF_LONGITUDE])
+            evaluation = await self.hass.async_add_executor_job(
+                meteoswiss.evaluate,
+                poh,
+                meshs,
+                col,
+                row,
+                float(data[CONF_RADIUS_KM]),
+                float(data[CONF_POH_THRESHOLD]),
+            )
+        except meteoswiss.MeteoSwissError as err:
+            _LOGGER.debug("Late hail-size file of %s not read: %s", slot, err)
+            return
+        shown = self.data
+        if shown is None or shown.radar_time != slot or self._last_slot != slot:
+            return  # a newer slot is shown by now
+        if not self.last_update_success or evaluation.meshs_max == shown.meshs_max:
+            return
+        # Only the hail size is added: everything else stays as it was evaluated.
+        self.data = replace(shown, meshs_max=evaluation.meshs_max)
+        self.async_update_listeners()
+
+    async def async_shutdown(self) -> None:
+        self._drop_meshs_retry()
+        await super().async_shutdown()
 
     def _remember_suffixes(self) -> None:
         """Keep the suffixes that just worked in the entry options for the next start."""
@@ -301,6 +368,7 @@ class MeteoSwissCoordinator(HailCoordinator):
 
     async def _async_update_data(self) -> HailData:
         data = self._entry.data
+        self._drop_meshs_retry()
         try:
             slot, poh, meshs = await async_fetch_latest_products(
                 self.hass, self._suffixes, skip_slot=self._last_slot
@@ -343,6 +411,8 @@ class MeteoSwissCoordinator(HailCoordinator):
 
         self._last_slot = slot
         self._remember_suffixes()
+        if meshs is None:
+            self._plan_meshs_retry(slot, poh)
         return _status_for(evaluation, slot, float(data[CONF_POH_THRESHOLD]))
 
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1 — 2027-01-01
+
+- **Fixed: the hail size could be missing for five minutes.** When MeteoSwiss had published the hail probability of a radar picture but not yet its hail size, the size stayed unknown until the next picture. It is now fetched once more a minute later. The alarm itself is not delayed.
+- Fixed: an unexpected answer of the MeteoSwiss catalogue is treated like an unreachable source, not as an unknown error.
+
 ## 1.10.0 — 2026-12-31
 
 - **The blinds blueprint tells you when a blind is not up.** Some minutes after the alarm it looks at the blinds and runs steps of your own, a notification for example, when one is still down, stuck half-way or not reachable. The names are in the variable `blinds_not_up`. Without steps of your own nothing changes. To get it, import the blueprint again (**Settings → Automations & scenes → Blueprints**, three-dot menu, **Re-import blueprint**).

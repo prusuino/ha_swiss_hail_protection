@@ -7,8 +7,10 @@ import json
 import logging
 import re
 from pathlib import Path
+from datetime import timedelta
 from unittest.mock import patch
 
+import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
@@ -21,6 +23,7 @@ from custom_components.swiss_hail_protection.api import (
 )
 from custom_components.swiss_hail_protection.const import (
     DOMAIN,
+    METEOSWISS_MESHS_RETRY_SECONDS,
     OPT_METEOSWISS_MESHS_SUFFIX,
     OPT_METEOSWISS_POH_SUFFIX,
     VERSION,
@@ -253,6 +256,86 @@ async def test_radar_entry_with_hail(hass: HomeAssistant, enable_custom_integrat
 
     device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
     assert "10" in device.name  # the radius is part of the name
+
+
+def _late_hail_size(hass: HomeAssistant, file: bytes | None | Exception):
+    """The slot comes without its hail-size file; `file` is what a later request for it gets."""
+
+    def evaluate(poh, meshs, *_args):
+        return HAIL if meshs is not None else RadarEvaluation(35.0, 92.0, None, 3, 4.2, True)
+
+    kwargs = {"side_effect": file} if isinstance(file, Exception) else {"return_value": file}
+    return (
+        patch(COORD + "async_fetch_latest_products", return_value=(SLOT, b"poh", None)),
+        patch(COORD + "meteoswiss.evaluate", side_effect=evaluate),
+        patch(COORD + "meteoswiss.async_download", **kwargs),
+    )
+
+
+async def _a_minute_later(hass: HomeAssistant, freezer) -> None:
+    freezer.tick(METEOSWISS_MESHS_RETRY_SECONDS + 1)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_radar_hail_size_file_that_comes_late_is_fetched_once_more(hass: HomeAssistant, enable_custom_integrations, freezer) -> None:
+    entry = radar_entry(hass)
+    fetch, evaluate, download = _late_hail_size(hass, b"meshs")
+    with fetch as fetched, evaluate, download as downloaded:
+        await setup(hass, entry)
+        # the alarm does not wait for the second file
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
+        assert state_of(hass, entry, "probability").state == "92.0"
+        assert state_of(hass, entry, "hail_size").state == "unknown"
+        downloaded.assert_not_called()
+
+        await _a_minute_later(hass, freezer)
+        assert downloaded.call_count == 1
+        assert downloaded.call_args.args[1].endswith("/20260715-ch/mzc261961435rl.850.h5")
+        assert state_of(hass, entry, "hail_size").state == "25.0"
+        assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
+        assert state_of(hass, entry, "alarm", "binary_sensor").attributes["meshs_max"] == 25.0
+        assert state_of(hass, entry, "radar_time").state == SLOT.isoformat()
+        assert fetched.call_count == 1  # no second read of the slot itself, and the slot stays done
+
+        await _a_minute_later(hass, freezer)
+        assert downloaded.call_count == 1  # once, not again and again
+
+
+@pytest.mark.parametrize("file", [None, MeteoSwissCommunicationError("timeout")])
+async def test_radar_hail_size_file_that_never_comes(hass: HomeAssistant, enable_custom_integrations, freezer, file) -> None:
+    entry = radar_entry(hass)
+    fetch, evaluate, download = _late_hail_size(hass, file)
+    with fetch, evaluate, download as downloaded:
+        await setup(hass, entry)
+        await _a_minute_later(hass, freezer)
+        assert downloaded.call_count == 1
+        await _a_minute_later(hass, freezer)
+        assert downloaded.call_count == 1
+    assert state_of(hass, entry, "hail_size").state == "unknown"
+    assert state_of(hass, entry, "alarm", "binary_sensor").state == "on"
+    assert entry.runtime_data.last_update_success is True
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"unreachable_{entry.entry_id}") is None
+
+
+async def test_radar_late_hail_size_is_not_asked_for_after_a_newer_slot_or_an_unload(hass: HomeAssistant, enable_custom_integrations, freezer) -> None:
+    entry = radar_entry(hass)
+    fetch, evaluate, download = _late_hail_size(hass, b"meshs")
+    with fetch as fetched, evaluate, download as downloaded:
+        await setup(hass, entry)
+        # the next slot comes complete before the minute is over
+        fetched.return_value = (SLOT + timedelta(minutes=5), b"poh", b"meshs")
+        await refresh(hass, entry)
+        assert state_of(hass, entry, "hail_size").state == "25.0"
+        await _a_minute_later(hass, freezer)
+        downloaded.assert_not_called()
+
+        fetched.return_value = (SLOT + timedelta(minutes=10), b"poh", None)
+        await refresh(hass, entry)
+        assert state_of(hass, entry, "hail_size").state == "unknown"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await _a_minute_later(hass, freezer)
+        downloaded.assert_not_called()
 
 
 async def test_radar_remembers_the_file_names_and_skips_a_known_slot(hass: HomeAssistant, enable_custom_integrations) -> None:

@@ -162,10 +162,15 @@ async def async_discover_suffixes(
             raise MeteoSwissCommunicationError(type(err).__name__) from err
     if item is None:
         return None, None
+    # The answer parsed, but is it a day item? Anything else is reported like
+    # an answer that did not parse.
+    if not isinstance(item, dict) or not isinstance(item.get("assets") or {}, (dict, list)):
+        raise MeteoSwissCommunicationError("unexpected catalog answer")
+    assets: dict[Any, Any] | list[Any] = item.get("assets") or {}
 
     def suffix_for(prefix: str) -> str | None:
         names = sorted(
-            n for n in (item.get("assets") or {}) if n.startswith(prefix) and len(n) > 12
+            n for n in assets if isinstance(n, str) and n.startswith(prefix) and len(n) > 12
         )
         # <prefix>YYJJJHHMM is 12 characters; the rest is the suffix.
         return names[-1][12:] if names else None

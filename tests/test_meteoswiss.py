@@ -104,6 +104,27 @@ async def test_catalog_errors(hass: HomeAssistant, aioclient_mock) -> None:
         await meteoswiss.async_discover_suffixes(session, DAY)
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        ["bzc261952355rl.900.h5"],  # a list where the item should be
+        "busy",
+        42,
+        {"assets": "bzc261952355rl.900.h5"},
+        {"assets": 7},
+    ],
+)
+async def test_a_catalog_answer_that_is_no_day_item(hass: HomeAssistant, aioclient_mock, answer) -> None:
+    aioclient_mock.get(TODAY, json=answer)
+    with pytest.raises(MeteoSwissCommunicationError, match="unexpected catalog answer"):
+        await meteoswiss.async_discover_suffixes(async_get_clientsession(hass), DAY)
+
+
+async def test_asset_names_that_are_no_text_are_passed_over(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(TODAY, json={"assets": [7, None, "bzc261952355rl.900.h5"]})
+    assert await meteoswiss.async_discover_suffixes(async_get_clientsession(hass), DAY) == ("rl.900.h5", None)
+
+
 # ----- decoding and evaluation --------------------------------------------------
 
 PRODUCTS: dict[bytes, tuple[np.ndarray, dict]] = {}

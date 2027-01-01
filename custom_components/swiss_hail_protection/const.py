@@ -52,6 +52,9 @@ METEOSWISS_UPDATE_INTERVAL_SECONDS = 300
 # walks back this many five-minute steps before giving up.
 METEOSWISS_PUBLISH_DELAY_SECONDS = 90
 METEOSWISS_MAX_SLOTS_BACK = 4
+# The hail-size file of a slot can come a little after the probability file.
+# When it is not there yet, it is asked for once more after this long.
+METEOSWISS_MESHS_RETRY_SECONDS = 60
 # File name parts of the two products (prodname and version suffix as
 # published in October 2026). If the suffix changes, the coordinator
 # discovers the current one from the day's STAC item.
